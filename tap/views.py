@@ -23,7 +23,8 @@ def mensal(request):
     except ValueError:
         return redirect('tap:mensal')
 
-    registros = {r.data.day: r.tap_diario for r in TapDiario.objects.filter(data__year=ano, data__month=mes)}
+    do_mes = TapDiario.objects.da_unidade(request.unidade).filter(data__year=ano, data__month=mes)
+    registros = {r.data.day: r.tap_diario for r in do_mes}
 
     class TapForm(forms.Form):
         pass
@@ -40,7 +41,7 @@ def mensal(request):
             for dia in range(1, dias + 1):
                 valor = form.cleaned_data[f'tap_{dia}'] or 0
                 TapDiario.objects.update_or_create(
-                    data=date(ano, mes, dia), defaults={'tap_diario': valor}
+                    unidade=request.unidade, data=date(ano, mes, dia), defaults={'tap_diario': valor}
                 )
             messages.success(request, f'TAP de {mes:02d}/{ano} salvo.')
             return redirect(f"{reverse('tap:mensal')}?ano={ano}&mes={mes}")

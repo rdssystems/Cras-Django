@@ -62,11 +62,29 @@
         </div>
         </details>
     <div class="topbar-dir">
+        {% if user.is_superuser and unidades_ativas %}
+        <form method="post" action="{% url 'unidades:trocar' %}" class="topbar-unidade">
+            {% csrf_token %}
+            <label for="trocar-unidade">Unidade</label>
+            <select id="trocar-unidade" name="unidade" onchange="this.form.submit()">
+                {% for u in unidades_ativas %}
+                <option value="{{ u.pk }}"{% if u.pk == request.unidade.pk %} selected{% endif %}>{{ u.nome }}</option>
+                {% endfor %}
+            </select>
+            <noscript><button class="btn btn-sair btn-sm" type="submit">Trocar</button></noscript>
+        </form>
+        {% elif request.unidade %}
+        <div class="topbar-unidade" title="{{ request.unidade }}">
+            <span class="rotulo">Unidade</span>
+            <strong>{{ request.unidade }}</strong>
+        </div>
+        {% endif %}
         {% if user.is_superuser %}
         <details class="menu-admin">
-            <summary class="admin-botao {% if request.resolver_match.view_name|startswith:'usuarios' %}ativo{% endif %}">Administrador <span class="material-symbols-outlined seta-menu" aria-hidden="true">expand_more</span></summary>
+            <summary class="admin-botao {% if request.resolver_match.namespace == 'usuarios' or request.resolver_match.namespace == 'unidades' %}ativo{% endif %}">Administrador <span class="material-symbols-outlined seta-menu" aria-hidden="true">expand_more</span></summary>
             <div class="menu-admin-itens">
                 <a class="sidebar-link {% if request.resolver_match.view_name|startswith:'usuarios' %}ativo{% endif %}" href="{% url 'usuarios:lista' %}"><span class="material-symbols-outlined" aria-hidden="true">manage_accounts</span> Usuários</a>
+                <a class="sidebar-link {% if request.resolver_match.namespace == 'unidades' %}ativo{% endif %}" href="{% url 'unidades:lista' %}"><span class="material-symbols-outlined" aria-hidden="true">domain</span> Unidades</a>
             </div>
         </details>
         {% else %}
@@ -174,6 +192,16 @@ if (menuBotao) {
         }
     });
 }
+{% if user.is_superuser and request.unidade %}
+// Guarda em cada formulário a unidade em que a página foi aberta (ver unidades/middleware.py).
+document.querySelectorAll('main form[method="post"]').forEach(function (form) {
+    var campo = document.createElement('input');
+    campo.type = 'hidden';
+    campo.name = 'unidade_da_pagina';
+    campo.value = '{{ request.unidade.pk }}';
+    form.appendChild(campo);
+});
+{% endif %}
 document.querySelectorAll('[data-modal-abrir]').forEach(function (botao) {
     botao.addEventListener('click', function () {
         var alvo = document.querySelector(botao.getAttribute('data-modal-abrir'));

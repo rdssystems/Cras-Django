@@ -2,9 +2,10 @@ from django.conf import settings
 from django.db import models
 
 from cras.escolhas import SimNao
+from unidades.models import ModeloDaUnidade
 
 
-class Certidao(models.Model):
+class Certidao(ModeloDaUnidade):
     """Solicitação de 2ª via de certidão: a ficha enviada ao cartório mais o acompanhamento até a entrega.
 
     Os registros importados da planilha só têm o acompanhamento (`ficha_preenchida=False`).

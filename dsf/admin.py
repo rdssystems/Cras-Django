@@ -10,7 +10,7 @@ class MembroFamiliarInline(admin.TabularInline):
 
 @admin.register(Dsf)
 class DsfAdmin(admin.ModelAdmin):
-    list_display = ('nome', 'beneficio_solicitado', 'data', 'resultado', 'tecnico_responsavel')
-    list_filter = ('resultado', 'beneficio_solicitado', 'data')
+    list_display = ('unidade', 'nome', 'beneficio_solicitado', 'data', 'resultado', 'tecnico_responsavel')
+    list_filter = ('unidade', 'resultado', 'beneficio_solicitado', 'data')
     search_fields = ('nome', 'cpf')
     inlines = [MembroFamiliarInline]

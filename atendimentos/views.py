@@ -8,7 +8,9 @@ from .models import RegistroAtendimento
 
 @login_required
 def lista(request):
-    registros = RegistroAtendimento.objects.select_related('responsavel', 'atendimento_origem')
+    registros = RegistroAtendimento.objects.da_unidade(request.unidade).select_related(
+        'responsavel', 'atendimento_origem'
+    )
     data = request.GET.get('data')
     if data:
         from datetime import date

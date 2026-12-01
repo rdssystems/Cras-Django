@@ -12,10 +12,11 @@ ITENS_POR_FILA_NO_PAINEL = 5
 @login_required
 def inicio(request):
     hoje = timezone.localdate()
-    atendidos = Atendimento.objects.filter(data=hoje, status=Atendimento.Status.ATENDIDO).count()
-    total_hoje = Atendimento.objects.filter(data=hoje).count()
+    de_hoje = Atendimento.objects.da_unidade(request.unidade).filter(data=hoje)
+    atendidos = de_hoje.filter(status=Atendimento.Status.ATENDIDO).count()
+    total_hoje = de_hoje.count()
 
-    filas = listas_de_chamada(hoje)
+    filas = listas_de_chamada(request.unidade, hoje)
     total_aguardando = sum(f['count'] for f in filas)
     esperas = [
         item.tempo_espera_min
@@ -30,7 +31,7 @@ def inicio(request):
 
     pct_atendidos = int(atendidos / total_hoje * 100) if total_hoje else 0
 
-    secoes_graficos = secoes_do_painel(hoje)
+    secoes_graficos = secoes_do_painel(request.unidade, hoje)
     campos_do_js = ('tipo', 'categorias', 'series', 'dicas', 'unidade', 'eixo')
     dados_graficos = {
         g['chave']: {campo: g[campo] for campo in campos_do_js}

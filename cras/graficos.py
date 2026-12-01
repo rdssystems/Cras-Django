@@ -71,13 +71,13 @@ def desfecho(status, eh_hoje=False):
     return 'sem_atendimento'
 
 
-def secao_recente(hoje):
+def secao_recente(unidade, hoje):
     inicio = hoje - timedelta(days=DIAS_RECENTES - 1)
     dias = [inicio + timedelta(days=i) for i in range(DIAS_RECENTES)]
 
     por_dia = {dia: Counter() for dia in dias}
     chegadas = Counter()
-    triagens = Atendimento.objects.filter(data__range=(inicio, hoje))
+    triagens = Atendimento.objects.da_unidade(unidade).filter(data__range=(inicio, hoje))
     for dia, status, hora in triagens.values_list('data', 'status', 'hora_entrada'):
         por_dia[dia][desfecho(status, dia == hoje)] += 1
         if hora:
@@ -110,7 +110,7 @@ def secao_recente(hoje):
 
     tipos = Counter({rotulo: 0 for rotulo in ROTULO_TIPO.values()})
     registros = (
-        RegistroAtendimento.objects.filter(data__range=(inicio, hoje))
+        RegistroAtendimento.objects.da_unidade(unidade).filter(data__range=(inicio, hoje))
         .values_list('tipo_atendimento').annotate(n=Count('id'))
     )
     for tipo, n in registros:
@@ -145,5 +145,5 @@ def secao_recente(hoje):
     }
 
 
-def secoes_do_painel(hoje):
-    return [secao_recente(hoje)]
+def secoes_do_painel(unidade, hoje):
+    return [secao_recente(unidade, hoje)]

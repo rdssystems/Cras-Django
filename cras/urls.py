@@ -17,4 +17,5 @@ urlpatterns = [
     path('pro-pao/', include('propao.urls')),
     path('tap/', include('tap.urls')),
     path('usuarios/', include('usuarios.urls')),
+    path('unidades/', include('unidades.urls')),
 ]

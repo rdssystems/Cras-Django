@@ -6,6 +6,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from usuarios.models import Usuario
+from unidades.testing import unidade_de_teste
 
 from .models import ProcedimentoProPao, RequerimentoProPao
 
@@ -32,7 +33,7 @@ def dados(pessoas=(), procedimentos=(), procedimentos_iniciais=0, **campos):
 
 class NovoRequerimentoTests(TestCase):
     def setUp(self):
-        self.servidor = Usuario.objects.create_user('adm', password='x', cargo='TECNICO_ADMINISTRATIVO')
+        self.servidor = Usuario.objects.create_user('adm', password='x', unidade=unidade_de_teste(), cargo='TECNICO_ADMINISTRATIVO')
         self.client.force_login(self.servidor)
 
     def test_formulario_traz_a_ficha_com_data_de_hoje(self):
@@ -100,9 +101,9 @@ class NovoRequerimentoTests(TestCase):
 
 class EditarRequerimentoTests(TestCase):
     def setUp(self):
-        self.autor = Usuario.objects.create_user('autor', password='x')
-        self.client.force_login(Usuario.objects.create_user('outro', password='x'))
-        self.requerimento = RequerimentoProPao.objects.create(
+        self.autor = Usuario.objects.create_user('autor', password='x', unidade=unidade_de_teste())
+        self.client.force_login(Usuario.objects.create_user('outro', password='x', unidade=unidade_de_teste()))
+        self.requerimento = RequerimentoProPao.objects.create(unidade=unidade_de_teste(), 
             data=date(2026, 11, 5), solicitacao='RENOVACAO', nome='Ana Exemplo', servidor=self.autor,
             data_nascimento=date(1990, 5, 10), data_analise=date(2026, 11, 8),
         )

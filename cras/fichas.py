@@ -21,6 +21,7 @@ def tela_de_ficha(request, registro, form_class, tabelas, *, template, destino, 
 
     `tabelas` é {prefixo: classe do formset}; `sucesso` é (mensagem ao criar, mensagem ao editar);
     `ao_criar(registro)` preenche o que só vale na criação, como quem fez a ficha.
+    A ficha nova é gravada na unidade atual; para editar, busque o registro com `da_unidade()`.
     """
     novo = registro.pk is None
     dados = request.POST if request.method == 'POST' else None
@@ -31,6 +32,7 @@ def tela_de_ficha(request, registro, form_class, tabelas, *, template, destino, 
         with transaction.atomic():
             registro = form.save(commit=False)
             if novo:
+                registro.unidade = request.unidade
                 ao_criar(registro)
             registro.save()
             for tabela in linhas.values():

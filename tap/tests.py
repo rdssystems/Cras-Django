@@ -4,6 +4,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from usuarios.models import Usuario
+from unidades.testing import unidade_de_teste
 
 from .models import TapDiario
 
@@ -12,7 +13,7 @@ class TapMensalTests(TestCase):
     """A7: salvar um mês volta para o mesmo mês."""
 
     def setUp(self):
-        self.client.force_login(Usuario.objects.create_user('u', password='x'))
+        self.client.force_login(Usuario.objects.create_user('u', password='x', unidade=unidade_de_teste()))
         self.campos_fev = {f'tap_{d}': '0' for d in range(1, 29)}
 
     def test_salvar_mes_passado_volta_para_o_mesmo_mes(self):

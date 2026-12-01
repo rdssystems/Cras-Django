@@ -25,6 +25,8 @@ O núcleo é o fluxo **triagem → fila → atendimento**:
 2. A pessoa entra numa de **duas filas**: Atendimento administrativo ou Atendimento psicossocial.
 3. Um servidor com o cargo certo clica em **Atender**. O sistema grava o atendimento (`RegistroAtendimento`) e tira a pessoa da fila.
 
+O sistema atende **várias unidades de CRAS** (desde 01/12/2026, na branch `multi-unidade`): cada unidade vê só os próprios dados (seção 4.0).
+
 O atendimento é **só presencial**: não existe agendamento online, que foi removido em 23/11/2026.
 
 ## 2. Stack e como rodar
@@ -60,6 +62,7 @@ Outras formas de rodar:
 | App | Modelo | Papel |
 |---|---|---|
 | `cras` | — | Projeto: `settings.py`, `urls.py`, Painel (`views.inicio`), gráficos (`graficos.py`), template tags (`templatetags/cras_extras.py`), CSS/JS (`static/cras/`) |
+| `unidades` | `Unidade` | Unidades de CRAS, unidade atual de cada pedido (middleware), cadastro e testes de separação. Ver 4.0 |
 | `triagem` | `Atendimento` | Triagem, filas, atender e Controle diário. Comandos `importar_planilha` e `demo_triagens` |
 | `atendimentos` | `RegistroAtendimento` | Registro criado automaticamente ao atender; tela só de listagem |
 | `certidoes` | `Certidao` | Solicitação de 2ª via (ficha do cartório) e acompanhamento até a entrega: lista, cria e edita. Ver 4.6 |
@@ -68,7 +71,7 @@ Outras formas de rodar:
 | `propao` | `RequerimentoProPao`, `PessoaProPao`, `ProcedimentoProPao` | Menu "PRÓ-PÃO": Requerimento do PRÓ-PÃO (lista, cria e edita). Ver 4.6 |
 | `tap` | `TapDiario` | Grade mensal editável |
 | `administrativo` | — | **Desativado em 27/11/2026.** Só as migrações, que apagam o antigo histórico de qualquer banco. Não recriar |
-| `usuarios` | `Usuario` | Usuário com `cargo` e gestão de contas em `/usuarios/` |
+| `usuarios` | `Usuario` | Usuário com `unidade` e `cargo`; gestão de contas em `/usuarios/` |
 
 - **Templates:** ficam em `templates/` (uma pasta por app), mais `base.html`, `inicio.html` e `_campo.html`.
 - **Mockup de referência:** `stitch_sistema_de_atendimento_cras/` (`DESIGN.md`, `code.html`, `screen.png`). É só inspiração e os nomes nele são fictícios.
@@ -80,6 +83,20 @@ Pontos do modelo de dados:
 
 ## 4. Regras de negócio
 
+### 4.0 Unidades (multiunidade) — LEIA antes de mexer em qualquer consulta
+
+- **Modelos com unidade:** `Atendimento`, `RegistroAtendimento`, `Certidao`, `Dsf`, `IsencaoDmae`, `RequerimentoProPao` e `TapDiario` herdam de `ModeloDaUnidade` (FK `unidade`, obrigatória, `PROTECT`). Linhas das fichas herdam a unidade da ficha.
+- **Toda consulta de tela filtra** com `Modelo.objects.da_unidade(request.unidade)`, inclusive no `get_object_or_404` (registro de outra unidade = 404). Com `None`, não devolve nada.
+- **Ao criar**, grave `unidade=request.unidade` (nas fichas, `tela_de_ficha()` já faz). A unidade **nunca** vem do formulário: forms com `exclude` precisam listar `unidade`.
+- **Rota nova:** classifique-a em [unidades/tests_isolamento.py](unidades/tests_isolamento.py), senão o teste falha.
+- **`request.unidade`** ([unidades/middleware.py](unidades/middleware.py)):
+  - servidor: a unidade da conta. Sem unidade ativa, recebe uma página de bloqueio (403) e só consegue sair;
+  - administrador do sistema: a escolhida no seletor da barra superior (sessão); sem escolha, a da conta ou a primeira ativa. Sem nenhuma unidade ativa, é levado a *Nova unidade*.
+- **Troca em outra aba:** para o administrador, o `base.html` põe em cada formulário POST de `main` o campo `unidade_da_pagina`; se a unidade mudou, nada é salvo.
+- **Unidades** (`/unidades/`, só administrador): nome (único), cidade (já vem na ficha de certidão) e ativa. Não há exclusão.
+- **Senha da fila** e **TAP** são únicos por unidade.
+- **Transferência:** mudar a unidade de uma conta não move os registros que ela fez.
+
 ### 4.1 Triagem (`/triagem/registrar/`)
 - **Campos:** nome, CPF, **tipo de fila** e **prioridade**.
   - Tipo de fila: *Atendimento administrativo* ou *Atendimento psicossocial*.
@@ -88,11 +105,11 @@ Pontos do modelo de dados:
 - **Resolvido na triagem:** a caixa *Orientações Realizadas na triagem* grava `ATENDIDO TRIAGEM / ORIENTAÇÃO`, e a pessoa não entra na fila.
 - **Status ao todo:** são 17. Destes, **15 são de fila** (`FILAS` / `STATUS_FILA`) e 2 são finais (`ATENDIDO` e `ATENDIDO TRIAGEM / ORIENTAÇÃO`).
   - `REUNIÃO` continua no modelo só para registros antigos e não é oferecido na triagem.
-- **Senha:** o `numero` é sequencial por dia, com constraint única (`data`, `numero`). Se houver colisão, o `save()` tenta o próximo número (até 5 vezes).
+- **Senha:** o `numero` é sequencial por dia **em cada unidade**, com constraint única (`unidade`, `data`, `numero`). Se houver colisão, o `save()` tenta o próximo número (até 5 vezes).
 - **Hora de entrada:** `hora_entrada` usa `default=hora_atual`, e não `auto_now_add`, para o importador gravar a hora da planilha.
 
 ### 4.2 Filas e ordem de chamada
-- **As duas filas:** `listas_de_chamada(dia)` devolve a fila administrativa e a psicossocial, cada uma com `itens`, `count` e `espera_max`.
+- **As duas filas:** `listas_de_chamada(unidade, dia)` devolve a fila administrativa e a psicossocial, cada uma com `itens`, `count` e `espera_max`.
 - **Ordem de chamada:** **80+** → **demais prioritários** (60+, PcD, Autista, Gestante/colo, Libras) → **geral**. Empate pela senha, ou seja, pela ordem de chegada.
 - **Painel (`/`):** mostra as duas filas com os 5 próximos (`ITENS_POR_FILA_NO_PAINEL`).
 - **Tela Filas (`/triagem/filas/`):** mostra a lista completa de cada fila, com o botão *Atender*.
@@ -119,7 +136,9 @@ Pontos do modelo de dados:
 - **Visualização e outras telas:** todo usuário logado vê as duas filas e acessa as outras telas, com uma exceção: a ficha do DSF (só Assistente Social, Psicólogo(a) e administrador, seção 4.6). **O restante ainda não foi decidido pelo usuário** (seção 12).
 
 ### 4.5 Contas de usuário (`/usuarios/`)
-- **Acesso:** só para superusuário (decorator `somente_administrador`). O menu *Administração → Usuários* só aparece para ele.
+- **Acesso:** só para superusuário (decorator `somente_administrador`). O menu *Administrador* (Usuários e Unidades) só aparece para ele.
+- **Unidade:** obrigatória, exceto para administrador. A nova conta já vem com a unidade em uso.
+- **Só o administrador do sistema** cria contas e unidades; também é o único que entra no `/admin/` (que mostra todas as unidades).
 - **O que dá para fazer:** criar (a senha é digitada pelo administrador, com os validadores do Django), editar, definir nova senha e desativar/reativar.
 - **Sem exclusão:** desativar impede o login e mantém o histórico.
 - **Cargo:** obrigatório, exceto para administrador.
@@ -142,7 +161,7 @@ Pontos do modelo de dados:
 - **DSF:** *Benefício solicitado* é uma escolha entre `Dsf.Beneficio`: Cesta Básica, Fralda e Absorvente.
   - O técnico é a conta de quem cadastrou (`tecnico_responsavel`) ou o nome vindo da planilha (`tecnico_legado`). As telas usam `tecnico_nome`.
 - **Ficha de Certidões (26/11/2026)**, cópia do documento Word "Solicitação de Registro Civil":
-  - *Nova certidão*: 2ª via de **Nascimento, Casamento, Óbito** e **Com averbação** (pelo menos uma marcada), data e cidade do cartório (já vem `UBERLÂNDIA - MG`); registrado(a): nome (`de_quem`), filiação, nascimento, CPF, telefone, endereço, bairro, CadÚnico e NIS; responsável que assina (`quem_solicitou`) e parentesco.
+  - *Nova certidão*: 2ª via de **Nascimento, Casamento, Óbito** e **Com averbação** (pelo menos uma marcada), data e cidade do cartório (já vem a cidade da unidade); registrado(a): nome (`de_quem`), filiação, nascimento, CPF, telefone, endereço, bairro, CadÚnico e NIS; responsável que assina (`quem_solicitou`) e parentesco.
   - Obrigatórios: tipo, data, nome e nome do responsável.
   - **Acompanhamento** (recebimento, contato, entrega, observações) aparece só no *Editar*.
   - Qualquer usuário logado cria e edita (o usuário não definiu cargo para certidões).
@@ -181,6 +200,7 @@ Pontos do modelo de dados:
   - Um segundo bloco `:root` aplica a paleta da Secretaria sobre os tokens antigos: `--cor-primaria` anil `#2b3a8c`, `--cor-critica` urucum `#c8471f`, `--cor-atencao` ipê `#f2b705`, `--cor-sucesso` folha `#2e7a4c` e `--cor-fundo` `#f3f4f8`.
   - Fonte Lexend; a marca é a "fita" `marca-fita` (Kalam). A navegação fica numa barra superior, com o menu "Gestão" recolhível.
   - Não há modo escuro.
+- **Barra superior:** `.topbar-unidade` mostra o nome da unidade (servidor) ou o seletor (administrador).
 - **CSS e JS próprios sempre com `{% static_v 'caminho' %}`** (`cras_extras`), que acrescenta `?v=<mtime>`. Sem isso, o navegador usa o arquivo velho do cache e a página aparece quebrada (aconteceu em 23/11/2026).
 - **Campos de formulário:** use `{% include '_campo.html' with campo=form.x %}`, que mostra rótulo, asterisco de obrigatório e erros, e também trata checkbox. Os forms com `novalidate` mostram os erros do Django.
 - **Escolha única em botões:** `{% include '_opcoes.html' with campo=form.x %}` (radio). Fichas longas usam a classe `ficha`.
@@ -220,6 +240,7 @@ Pontos do modelo de dados:
 - **O banco da VPS é outro**, separado do local. Ele começou vazio em 26/11/2026 e, no mesmo dia, recebeu a planilha atual do CRAS Morumbi (`BANCO DE DADOS MORUMBI.xlsx`, a pedido do usuário). Nunca copie o banco local (com dados antigos e com a demonstração) para a VPS sem o usuário pedir.
 - **Histórico administrativo removido (27/11/2026):** os registros da aba `1S2024 ATENDIMENTO ADMINISTRATI` não deveriam estar no sistema. Página, menu, gráficos, modelo e dados foram apagados.
   - Não voltar a importar essa aba. Uma cópia antiga do banco só pode ser restaurada rodando o `migrate` em seguida, que apaga o histórico de novo.
+- **Banco local já migrado para multiunidade (01/12/2026).** A `main` não grava nele. Para voltar à `main`, **ainda na branch**: `python manage.py migrate unidades zero` (testado; só funciona com uma única unidade com dados), ou restaurar uma cópia anterior.
 - **Planilhas:** toda planilha `.xlsx` na pasta tem dados reais e fica fora do git. Depois de importada na VPS, o arquivo é apagado de lá.
 
 ### 7.1 Produção (VPS, desde 26/11/2026)
@@ -237,6 +258,7 @@ Pontos do modelo de dados:
 - **Funnel:** `docker exec tailscale tailscale funnel --bg --https=10000 http://127.0.0.1:8031`.
   - O Tailscale roda no container `tailscale`, com rede do host.
   - Para ver a configuração: `docker exec tailscale tailscale funnel status`.
+- **Multiunidade:** a VPS continua na `main`, sem unidades. **Não juntar a branch `multi-unidade` nem publicá-la sem a aprovação do usuário.**
 - **Atualizar:** `cd /DATA/AppData/Cras-django && git pull && sudo docker compose -f compose.prod.yaml up -d --build`.
 - **Versão no ar (27/11/2026):** commit `67c36a8`, sem o histórico administrativo (migrações `administrativo/0002` e `0003`). Cópias manuais do banco ficam em `dados/` (`backup-antes-*.sqlite3`); o histórico também foi retirado delas.
 - **Logs:** `sudo docker logs -f cras-app`.
@@ -246,13 +268,13 @@ Pontos do modelo de dados:
 
 | Comando | O que faz |
 |---|---|
-| `importar_planilha --arquivo <xlsx>` | Importa a planilha do CRAS: controle diário (`Atendimento`), Registro de Atendimentos, TAP 2026, **Certidões** e **DSF**. A aba do histórico administrativo é ignorada. Detalhes abaixo. |
-| `demo_triagens` | Apaga a demonstração anterior e cria cerca de 950 triagens fictícias: 30 dias úteis sem feriados nacionais, mais hoje com cerca de 28 pessoas na fila. Também cria 7 servidores `demo_*` sem senha. A espera de "hoje" é contada a partir da hora em que o comando roda. |
-| `demo_triagens --remover` | Apaga só o que está ligado aos usuários `demo_*`, sem tocar em dados reais. |
+| `importar_planilha --unidade "Nome" --arquivo <xlsx>` | Importa a planilha do CRAS **para a unidade informada** (obrigatória): controle diário (`Atendimento`), Registro de Atendimentos, TAP 2026, **Certidões** e **DSF**. A aba do histórico administrativo é ignorada. Detalhes abaixo. |
+| `demo_triagens [--unidade "Nome"]` | Apaga a demonstração **da unidade** e cria cerca de 950 triagens fictícias: 30 dias úteis sem feriados nacionais, mais hoje com cerca de 28 pessoas na fila. Também cria 7 servidores `demo_*_<id da unidade>` sem senha. `--unidade` só é dispensado se houver uma única. A espera de "hoje" é contada a partir da hora em que o comando roda. |
+| `demo_triagens --remover [--unidade "Nome"]` | Apaga só o que está ligado aos usuários `demo_*` da unidade, sem tocar em dados reais. |
 
 **Como o `importar_planilha` funciona:**
 - **Tudo ou nada:** roda numa transação única. Se algo falhar, o banco fica como estava.
-- **Trava:** recusa rodar se o banco já tiver qualquer triagem, atendimento, certidão ou DSF, porque a importação pode **duplicar** os dados (o TAP usa `update_or_create` e não entra na conferência). Para forçar, use `--forcar`.
+- **Trava:** recusa rodar se **a unidade** já tiver triagem, atendimento, certidão ou DSF, porque a importação pode **duplicar** os dados (o TAP usa `update_or_create` e não entra na conferência). Para forçar, use `--forcar`.
 - **Já rodado:** no banco local, com a planilha antiga; na VPS, em 26/11/2026, com `BANCO DE DADOS MORUMBI.xlsx`.
 - **Motivos:** as 4 colunas de motivo viram a lista separada por `; `, como na múltipla escolha. Os textos ficam como estão na planilha, sem trocar pela lista oficial.
 - **Certidões:**
@@ -267,7 +289,7 @@ Pontos do modelo de dados:
 
 ## 9. Testes
 
-`.venv/Scripts/python manage.py test` → **100 testes, 99 passando** (27/11/2026).
+`.venv/Scripts/python manage.py test` → **132 testes, 131 passando** (01/12/2026, branch `multi-unidade`).
 
 A falha é `test_sao_duas_filas_administrativa_e_psicossocial`: o commit `c1c2cae` (24/11) tirou do Painel os cards das duas filas, e o teste ainda os procura. Falta o usuário decidir entre ajustar o teste e devolver as filas ao Painel (seção 12).
 
@@ -281,6 +303,10 @@ A falha é `test_sao_duas_filas_administrativa_e_psicossocial`: o commit `c1c2ca
 | [dmae/tests.py](dmae/tests.py) | Requerimento DMAE: criar, editar, consumo médio, mês/ano, evolução e deferido sem edição |
 | [propao/tests.py](propao/tests.py) | Requerimento do PRÓ-PÃO: criar, editar, CEP, 2º imóvel, procedimentos e deferido sem edição |
 | [tap/tests.py](tap/tests.py) | TAP |
+| [unidades/tests.py](unidades/tests.py) | Acesso por unidade, seletor do administrador, cadastro, contas e a migração dos dados antigos |
+| [unidades/tests_isolamento.py](unidades/tests_isolamento.py) | Duas unidades em **todas as rotas**: nada de uma aparece nem muda pela outra |
+
+Nos testes, use `unidade_de_teste()` ([unidades/testing.py](unidades/testing.py)) em contas e registros.
 
 A lista de atendimentos ainda não tem testes. Toda mudança de regra deve vir com teste.
 
@@ -326,10 +352,11 @@ A lista de atendimentos ainda não tem testes. Toda mudança de regra deve vir c
 | 27/11/2026 | O usuário mandou publicar o que estava só no localhost: motivos novos, rótulo da triagem, menu *Gestão* e os quatro formulários. Os "só no localhost" acima são anteriores a esta publicação. |
 | 27/11/2026 | **Histórico administrativo removido** do sistema, do localhost e da produção, com os gráficos do Painel que o usavam: os dados vieram da planilha no início do desenvolvimento e não deveriam ter subido. Escolhas do agente: apagar também o modelo e a importação, compactar o banco e tirar o histórico das cópias de segurança. |
 | 01/12/2026 | O sistema vai atender **várias unidades de CRAS**, com cada conta vinculada à sua unidade e ao seu cargo. Os dados em produção são do **CRAS Morumbi**. Fazer e validar no localhost antes de atualizar a VPS (isso suspende, para esta mudança, a publicação automática). Por enquanto, só o planejamento. |
+| 01/12/2026 | O usuário aprovou as recomendações do plano: **uma unidade por conta**, **só o administrador do sistema cria contas e unidades**, painel geral **depois** e **isolamento total**. Etapas 1 a 5 feitas na branch `multi-unidade`. Escolhas do agente: bloqueio da troca de unidade em outra aba, `/admin/` só para o administrador, `--unidade` obrigatório na importação e sufixo nos usuários de demonstração. |
 
 ## 12. Pendências (próximos passos)
 
-0. **Multiunidade:** plano em [PLANO_MULTIUNIDADE.md](PLANO_MULTIUNIDADE.md), aguardando as 4 decisões da seção 8 dele. Nada implementado.
+0. **Multiunidade:** etapas 1 a 5 prontas na branch `multi-unidade` ([PLANO_MULTIUNIDADE.md](PLANO_MULTIUNIDADE.md)). Falta o usuário validar no localhost e aprovar a **publicação** (etapa 6: cópia do banco, merge na `main`, deploy e conferência). Sugestões para a mesma etapa: backup automático (item 3) e limite de tentativas de senha no login.
 1. **Permissões por cargo:** aguarda a resposta do usuário. Hoje, a sugestão do agente é:
    - Psicólogo(a) e Assistente Social continuam atendendo a fila administrativa.
    - O Administrativo continua vendo os nomes da fila psicossocial.
@@ -350,6 +377,7 @@ A configuração de produção (B2) foi feita em 26/11/2026: settings por ambien
 ## 13. Checklist ao terminar uma tarefa
 
 - [ ] `.venv/Scripts/python manage.py test` passando, com testes novos para a regra nova.
+- [ ] Consulta ou rota nova: filtrada por unidade e classificada em `unidades/tests_isolamento.py` (seção 4.0).
 - [ ] `.venv/Scripts/python manage.py makemigrations --check` sem pendências, e `migrate` aplicado.
 - [ ] Commit e push (liberados, seção 7). Se a mudança vai para produção, depois o "Atualizar" da seção 7.1.
 - [ ] Telas conferidas (screenshot) quando houver mudança visual.

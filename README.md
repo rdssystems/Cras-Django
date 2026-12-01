@@ -20,6 +20,8 @@ O container usa o arquivo local `db.sqlite3`, que não é incluído no Git nem n
 docker compose exec cras python manage.py createsuperuser
 ```
 
+No primeiro acesso, o sistema pede o cadastro da **unidade** (por exemplo, "CRAS Morumbi"). Depois, crie as contas dos servidores em *Administrador → Usuários*, cada uma com unidade e cargo. Um banco que já tinha dados é levado automaticamente para o *CRAS Morumbi* pelo `migrate`.
+
 Para parar a aplicação, use `docker compose down`. Para iniciar novamente, use `docker compose up -d`.
 
 ## Executar com Python

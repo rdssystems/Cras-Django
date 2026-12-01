@@ -10,6 +10,7 @@ from django.utils import timezone
 from atendimentos.models import RegistroAtendimento
 from triagem.models import Atendimento
 from usuarios.models import Usuario
+from unidades.testing import unidade_de_teste
 
 from . import graficos
 
@@ -34,13 +35,13 @@ class SecaoRecenteTests(TestCase):
 
     def test_atendimentos_por_dia_separados_por_desfecho(self):
         ontem = self.hoje - timedelta(days=1)
-        Atendimento.objects.create(nome='A', data=ontem, status=S.ATENDIDO, hora_entrada=time(9, 10))
-        Atendimento.objects.create(nome='B', data=ontem, status=S.ATENDIDO_TRIAGEM, hora_entrada=time(9, 40))
-        Atendimento.objects.create(nome='D', data=ontem, status=S.AGUARDANDO, hora_entrada=time(9, 50))
-        Atendimento.objects.create(nome='C', data=self.hoje, status=S.AGUARDANDO_60, hora_entrada=time(14, 5))
-        Atendimento.objects.create(nome='Antigo', data=self.hoje - timedelta(days=40), status=S.ATENDIDO)
+        Atendimento.objects.create(unidade=unidade_de_teste(), nome='A', data=ontem, status=S.ATENDIDO, hora_entrada=time(9, 10))
+        Atendimento.objects.create(unidade=unidade_de_teste(), nome='B', data=ontem, status=S.ATENDIDO_TRIAGEM, hora_entrada=time(9, 40))
+        Atendimento.objects.create(unidade=unidade_de_teste(), nome='D', data=ontem, status=S.AGUARDANDO, hora_entrada=time(9, 50))
+        Atendimento.objects.create(unidade=unidade_de_teste(), nome='C', data=self.hoje, status=S.AGUARDANDO_60, hora_entrada=time(14, 5))
+        Atendimento.objects.create(unidade=unidade_de_teste(), nome='Antigo', data=self.hoje - timedelta(days=40), status=S.ATENDIDO)
 
-        secao = graficos.secao_recente(self.hoje)
+        secao = graficos.secao_recente(unidade_de_teste(), self.hoje)
         g = por_chave(secao)
         dias = g['por_dia']
         self.assertEqual(len(dias['categorias']), graficos.DIAS_RECENTES)
@@ -60,30 +61,30 @@ class SecaoRecenteTests(TestCase):
         })
 
     def test_serie_aguardando_so_aparece_com_gente_na_fila_hoje(self):
-        Atendimento.objects.create(nome='A', data=self.hoje, status=S.ATENDIDO, hora_entrada=time(9, 10))
-        dias = por_chave(graficos.secao_recente(self.hoje))['por_dia']
+        Atendimento.objects.create(unidade=unidade_de_teste(), nome='A', data=self.hoje, status=S.ATENDIDO, hora_entrada=time(9, 10))
+        dias = por_chave(graficos.secao_recente(unidade_de_teste(), self.hoje))['por_dia']
         self.assertNotIn('Aguardando', [s['nome'] for s in dias['series']])
 
     def test_tipos_em_ranking_com_todos_os_tipos(self):
         for _ in range(2):
-            RegistroAtendimento.objects.create(nome='X', tipo_atendimento=RegistroAtendimento.Tipo.PSICOSSOCIAL)
-        RegistroAtendimento.objects.create(nome='Y', tipo_atendimento=RegistroAtendimento.Tipo.ORIENTACAO)
+            RegistroAtendimento.objects.create(unidade=unidade_de_teste(), nome='X', tipo_atendimento=RegistroAtendimento.Tipo.PSICOSSOCIAL)
+        RegistroAtendimento.objects.create(unidade=unidade_de_teste(), nome='Y', tipo_atendimento=RegistroAtendimento.Tipo.ORIENTACAO)
 
-        tipos = por_chave(graficos.secao_recente(self.hoje))['tipos']
+        tipos = por_chave(graficos.secao_recente(unidade_de_teste(), self.hoje))['tipos']
         self.assertEqual(tipos['categorias'][:2], ['Psicossocial', 'Orientação'])
         self.assertEqual(valores(tipos), {'Psicossocial': 2, 'Orientação': 1, 'Administrativo': 0, 'Outro': 0})
 
     def test_sem_movimento_marca_os_graficos_como_vazios(self):
-        g = por_chave(graficos.secao_recente(self.hoje))
+        g = por_chave(graficos.secao_recente(unidade_de_teste(), self.hoje))
         self.assertTrue(all(item['vazio'] for item in g.values()))
 
 
 class PainelGraficosTests(TestCase):
     def setUp(self):
-        self.client.force_login(Usuario.objects.create_user(username='tec', password='x'))
+        self.client.force_login(Usuario.objects.create_user(username='tec', password='x', unidade=unidade_de_teste()))
 
     def test_painel_entrega_os_dados_dos_graficos_e_o_echarts(self):
-        Atendimento.objects.create(nome='Ana', status=S.ATENDIDO)
+        Atendimento.objects.create(unidade=unidade_de_teste(), nome='Ana', status=S.ATENDIDO)
         resp = self.client.get(reverse('inicio'))
         # ?v=<data de modificação>: depois de editar CSS/JS o navegador não usa a versão velha do cache.
         self.assertRegex(resp.content.decode(), r'cras/css/tema\.css\?v=\d+')
@@ -103,6 +104,7 @@ class PainelGraficosTests(TestCase):
         self.assertEqual(resp.context['dados_graficos'], {})
 
     def test_historico_administrativo_nao_existe_mais(self):
+        unidade_de_teste()
         self.client.force_login(Usuario.objects.create_superuser(username='chefe', password='x'))
         resp = self.client.get(reverse('inicio'))
         self.assertEqual([s['titulo'] for s in resp.context['secoes_graficos']], ['Últimos 30 dias'])

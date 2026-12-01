@@ -1,14 +1,15 @@
 """Enche o sistema de triagens fictícias para ver o app lotado (demonstração).
 
-    python manage.py demo_triagens             # apaga a demonstração anterior e cria de novo
-    python manage.py demo_triagens --remover   # só apaga a demonstração
+    python manage.py demo_triagens                              # apaga a demonstração e cria de novo
+    python manage.py demo_triagens --remover                    # só apaga a demonstração
+    python manage.py demo_triagens --unidade "CRAS Morumbi"     # obrigatório se houver mais de uma unidade
 
 Hoje: um dia corrido, com gente na fila em todas as prioridades (a espera é contada a partir de
 agora, então rode de novo em outro dia para "hoje" continuar cheio). Dias anteriores: os últimos
 30 dias úteis, sem feriados nacionais, com pico de chegada às 8h e um segundo pico às 13h.
 
-Tudo que é de demonstração fica ligado aos servidores fictícios "demo_*" (sem senha: não entram no
-sistema). É por eles que o --remover encontra o que apagar, sem tocar nos dados reais.
+Tudo que é de demonstração fica ligado aos servidores fictícios "demo_*" da unidade (sem senha: não
+entram no sistema). É por eles que o --remover encontra o que apagar, sem tocar nos dados reais.
 """
 import random
 from datetime import datetime, time, timedelta
@@ -20,6 +21,7 @@ from django.utils import timezone
 
 from atendimentos.models import RegistroAtendimento
 from triagem.models import STATUS_PSICOSSOCIAL, Atendimento
+from unidades.comandos import unidade_do_comando
 from usuarios.models import Usuario
 
 S = Atendimento.Status
@@ -84,11 +86,11 @@ def dias_uteis_anteriores(hoje, quantidade):
         dia += timedelta(days=1)
 
 
-def demo_queryset():
-    """Triagens e registros de demonstração (e só eles)."""
-    servidores = Usuario.objects.filter(username__startswith=PREFIXO)
-    triagens = Atendimento.objects.filter(servidor_triagem__in=servidores)
-    registros = RegistroAtendimento.objects.filter(
+def demo_queryset(unidade):
+    """Triagens e registros de demonstração da unidade (e só eles)."""
+    servidores = Usuario.objects.filter(username__startswith=PREFIXO, unidade=unidade)
+    triagens = Atendimento.objects.da_unidade(unidade).filter(servidor_triagem__in=servidores)
+    registros = RegistroAtendimento.objects.da_unidade(unidade).filter(
         Q(atendimento_origem__in=triagens) | Q(responsavel__in=servidores)
     )
     return servidores, triagens, registros
@@ -98,16 +100,18 @@ class Command(BaseCommand):
     help = 'Cria (ou com --remover, apaga) triagens fictícias para ver o app lotado.'
 
     def add_arguments(self, parser):
+        parser.add_argument('--unidade', help='Nome da unidade (dispensado se houver só uma).')
         parser.add_argument('--remover', action='store_true', help='Só apaga a demonstração.')
         parser.add_argument('--semente', type=int, default=2026, help='Semente do sorteio (mesma semente, mesmos dados).')
 
     @transaction.atomic
     def handle(self, *args, **opcoes):
+        self.unidade = unidade_do_comando(opcoes['unidade'])
         removidos = self.remover()
         if opcoes['remover']:
             self.stdout.write(self.style.SUCCESS(
-                'Demonstração removida: {} triagens, {} registros de atendimento, {} servidores fictícios.'
-                .format(*removidos)
+                'Demonstração removida de {}: {} triagens, {} registros de atendimento, {} servidores fictícios.'
+                .format(self.unidade, *removidos)
             ))
             return
 
@@ -126,15 +130,15 @@ class Command(BaseCommand):
 
         na_fila = sum(1 for t in self.triagens if t.data == agora.date() and t.status not in (S.ATENDIDO, S.ATENDIDO_TRIAGEM))
         self.stdout.write(self.style.SUCCESS(
-            f'Demonstração criada: {len(self.triagens)} triagens ({na_fila} aguardando hoje) e '
+            f'Demonstração criada em {self.unidade}: {len(self.triagens)} triagens ({na_fila} aguardando hoje) e '
             f'{len(self.registros)} registros de atendimento.\n'
-            'Para apagar: python manage.py demo_triagens --remover'
+            f'Para apagar: python manage.py demo_triagens --remover --unidade "{self.unidade}"'
         ))
 
     # ------------------------------------------------------------ servidores e sorteios
 
     def remover(self):
-        servidores, triagens, registros = demo_queryset()
+        servidores, triagens, registros = demo_queryset(self.unidade)
         n_registros = registros.delete()[0]
         n_triagens = triagens.delete()[0]
         n_servidores = servidores.delete()[0]
@@ -145,7 +149,11 @@ class Command(BaseCommand):
         for grupo, pessoas in SERVIDORES.items():
             self.servidores[grupo] = []
             for username, nome, sobrenome, cargo in pessoas:
-                usuario = Usuario(username=username, first_name=nome, last_name=sobrenome, cargo=cargo)
+                # O nome de usuário é único no sistema: o número separa as demonstrações das unidades.
+                usuario = Usuario(
+                    username=f'{username}_{self.unidade.pk}', first_name=nome, last_name=sobrenome,
+                    cargo=cargo, unidade=self.unidade,
+                )
                 usuario.set_unusable_password()
                 usuario.save()
                 self.servidores[grupo].append(usuario)
@@ -173,7 +181,8 @@ class Command(BaseCommand):
     # ------------------------------------------------------------ dias
 
     def proximo_numero(self, dia):
-        ultimo = Atendimento.objects.filter(data=dia).aggregate(m=Max('numero'))['m'] or 0
+        da_unidade = Atendimento.objects.da_unidade(self.unidade)
+        ultimo = da_unidade.filter(data=dia).aggregate(m=Max('numero'))['m'] or 0
         return ultimo + 1
 
     def chegada_num_dia_util(self, dia):
@@ -219,7 +228,7 @@ class Command(BaseCommand):
     def adicionar(self, entrada, numero, desfecho, espera):
         fila = self.sortear(FILAS)
         triagem = Atendimento(
-            numero=numero, data=entrada.date(), nome=self.nome(), cpf=self.cpf(),
+            unidade=self.unidade, numero=numero, data=entrada.date(), nome=self.nome(), cpf=self.cpf(),
             hora_entrada=entrada.time().replace(second=0, microsecond=0),
             status=fila, servidor_triagem=self.rng.choice(self.servidores['triagem']),
         )
@@ -250,7 +259,7 @@ class Command(BaseCommand):
         triagem.hora_atendimento = atendido_em.time().replace(second=0, microsecond=0)
         triagem.servidor1 = servidor
         self.registros.append(RegistroAtendimento(
-            data=triagem.data, nome=triagem.nome, cpf=triagem.cpf,
+            unidade=self.unidade, data=triagem.data, nome=triagem.nome, cpf=triagem.cpf,
             hora_entrada=triagem.hora_entrada, hora_atendimento=triagem.hora_atendimento,
             tipo_atendimento=tipo, motivo=motivo, responsavel=servidor, atendimento_origem=triagem,
         ))

@@ -5,5 +5,5 @@ from .models import TapDiario
 
 @admin.register(TapDiario)
 class TapDiarioAdmin(admin.ModelAdmin):
-    list_display = ('data', 'tap_diario')
-    list_filter = ('data',)
+    list_display = ('unidade', 'data', 'tap_diario')
+    list_filter = ('unidade', 'data',)

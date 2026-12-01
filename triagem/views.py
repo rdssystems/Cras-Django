@@ -18,6 +18,7 @@ def registrar(request):
         form = AtendimentoForm(request.POST)
         if form.is_valid():
             atendimento = form.save(commit=False)
+            atendimento.unidade = request.unidade
             atendimento.servidor_triagem = request.user
             atendimento.save()
             if atendimento.status in STATUS_FILA:
@@ -43,7 +44,7 @@ def registrar(request):
 @login_required
 def filas(request):
     hoje = timezone.localdate()
-    listas = listas_de_chamada(hoje)
+    listas = listas_de_chamada(request.unidade, hoje)
     for lista in listas:
         # No "Atender", o tipo já vem marcado conforme a fila de onde a pessoa foi chamada.
         tipo_padrao = (RegistroAtendimento.Tipo.PSICOSSOCIAL if lista['chave'] == 'psicossocial'
@@ -63,7 +64,8 @@ def filas(request):
 def atender(request, pk):
     if request.method != 'POST':
         return redirect('triagem:filas')
-    atendimento = get_object_or_404(Atendimento.objects.select_related('servidor1'), pk=pk)
+    da_unidade = Atendimento.objects.da_unidade(request.unidade)
+    atendimento = get_object_or_404(da_unidade.select_related('servidor1'), pk=pk)
 
     if atendimento.status not in STATUS_FILA:
         quem = f' por {atendimento.servidor1}' if atendimento.servidor1_id else ''
@@ -82,7 +84,7 @@ def atender(request, pk):
     with transaction.atomic():
         # UPDATE condicional: só um servidor consegue tirar a pessoa da fila.
         # Duplo clique, F5 ou dois servidores ao mesmo tempo -> o segundo atualiza 0 linhas.
-        tirou_da_fila = Atendimento.objects.filter(pk=pk, status=atendimento.status).update(
+        tirou_da_fila = da_unidade.filter(pk=pk, status=atendimento.status).update(
             status=Atendimento.Status.ATENDIDO,
             hora_atendimento=agora.time(),
             servidor1=request.user,
@@ -92,6 +94,7 @@ def atender(request, pk):
             return redirect('triagem:filas')
 
         RegistroAtendimento.objects.create(
+            unidade=atendimento.unidade,
             data=agora.date(),
             nome=atendimento.nome,
             cpf=atendimento.cpf,
@@ -115,7 +118,7 @@ def controle(request):
         dia = date.fromisoformat(data) if data else timezone.localdate()
     except ValueError:
         dia = timezone.localdate()
-    atendimentos = Atendimento.objects.filter(data=dia)
+    atendimentos = Atendimento.objects.da_unidade(request.unidade).filter(data=dia)
     total = atendimentos.count()
     atendidos = atendimentos.filter(status=Atendimento.Status.ATENDIDO).count()
     aguardando = atendimentos.filter(status__in=STATUS_FILA).count()

@@ -19,7 +19,10 @@
                 {% include '_campo.html' with campo=form.username %}
                 {% include '_campo.html' with campo=form.email %}
             </div>
-            {% include '_campo.html' with campo=form.cargo %}
+            <div class="form-row">
+                {% include '_campo.html' with campo=form.unidade %}
+                {% include '_campo.html' with campo=form.cargo %}
+            </div>
             {% if form.password1 %}
             <div class="form-row">
                 {% include '_campo.html' with campo=form.password1 %}

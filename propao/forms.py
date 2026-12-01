@@ -24,7 +24,7 @@ class RequerimentoProPaoForm(forms.ModelForm):
     class Meta:
         model = RequerimentoProPao
         formfield_callback = campo_do_modelo(OPCOES_DE_MARCAR)
-        exclude = ['resultado', 'servidor']
+        exclude = ['unidade', 'resultado', 'servidor']
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

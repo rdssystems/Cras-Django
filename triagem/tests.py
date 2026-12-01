@@ -18,6 +18,7 @@ from certidoes.models import Certidao
 from dsf.models import Dsf
 from tap.models import TapDiario
 from usuarios.models import Usuario
+from unidades.testing import unidade_de_teste
 
 from .models import Atendimento, listas_de_chamada, pode_atender
 
@@ -25,7 +26,7 @@ S = Atendimento.Status
 
 
 def criar_usuario(username, cargo=Usuario.Cargo.TECNICO_ADMINISTRATIVO, **extra):
-    return Usuario.objects.create_user(username=username, password='x', cargo=cargo, **extra)
+    return Usuario.objects.create_user(username=username, password='x', unidade=unidade_de_teste(), cargo=cargo, **extra)
 
 
 def momento(dia, hora):
@@ -41,18 +42,18 @@ class OrdemDaFilaTests(TestCase):
 
     def test_fila_em_ordem_de_chegada_com_espera_maxima_real(self):
         for nome, hora in (('Primeira', time(8, 0)), ('Segunda', time(8, 20)), ('Terceira', time(8, 45))):
-            Atendimento.objects.create(nome=nome, hora_entrada=hora)
+            Atendimento.objects.create(unidade=unidade_de_teste(), nome=nome, hora_entrada=hora)
         with mock.patch('django.utils.timezone.localtime', return_value=momento(self.hoje, time(9, 0))):
-            administrativo = listas_de_chamada(self.hoje)[0]
+            administrativo = listas_de_chamada(unidade_de_teste(), self.hoje)[0]
         self.assertEqual([i.nome for i in administrativo['itens']], ['Primeira', 'Segunda', 'Terceira'])
         self.assertEqual((administrativo['count'], administrativo['espera_max']), (3, 60))
 
     def test_sao_duas_filas_administrativa_e_psicossocial(self):
-        Atendimento.objects.create(nome='Geral')
-        Atendimento.objects.create(nome='Idoso', status=S.AGUARDANDO_60)
-        Atendimento.objects.create(nome='Psico', status=S.AGUARDANDO_PSICO_80)
-        Atendimento.objects.create(nome='Atendida', status=S.ATENDIDO)
-        filas = listas_de_chamada(self.hoje)
+        Atendimento.objects.create(unidade=unidade_de_teste(), nome='Geral')
+        Atendimento.objects.create(unidade=unidade_de_teste(), nome='Idoso', status=S.AGUARDANDO_60)
+        Atendimento.objects.create(unidade=unidade_de_teste(), nome='Psico', status=S.AGUARDANDO_PSICO_80)
+        Atendimento.objects.create(unidade=unidade_de_teste(), nome='Atendida', status=S.ATENDIDO)
+        filas = listas_de_chamada(unidade_de_teste(), self.hoje)
         self.assertEqual([f['titulo'] for f in filas], ['Atendimento administrativo', 'Atendimento psicossocial'])
         self.assertEqual([[i.nome for i in f['itens']] for f in filas], [['Idoso', 'Geral'], ['Psico']])
 
@@ -62,7 +63,7 @@ class OrdemDaFilaTests(TestCase):
 
     def test_painel_mostra_os_proximos_5_da_fila(self):
         for n in range(7):
-            Atendimento.objects.create(nome=f'P{n}')
+            Atendimento.objects.create(unidade=unidade_de_teste(), nome=f'P{n}')
         resp = self.client.get(reverse('inicio'))
         fila = resp.context['filas'][0]
         self.assertEqual(fila['count'], 7)
@@ -88,19 +89,19 @@ class OrdemDeChamadaTests(TestCase):
             ('Juca', S.ATENDIDO),  # já atendido: não aparece
         ]
         for nome, status in chegadas:
-            Atendimento.objects.create(nome=nome, status=status)
+            Atendimento.objects.create(unidade=unidade_de_teste(), nome=nome, status=status)
 
     def nomes(self, listas):
         return {l['chave']: [i.nome for i in l['itens']] for l in listas}
 
     def test_ordem_de_chamada_separada_por_equipe(self):
-        self.assertEqual(self.nomes(listas_de_chamada(self.hoje)), {
+        self.assertEqual(self.nomes(listas_de_chamada(unidade_de_teste(), self.hoje)), {
             'administrativo': ['Caio', 'Bia', 'Duda', 'Hugo', 'Ana', 'Edu'],
             'psicossocial': ['Gil', 'Iris', 'Fabio'],
         })
 
     def test_etiquetas(self):
-        por_nome = {i.nome: i for l in listas_de_chamada(self.hoje) for i in l['itens']}
+        por_nome = {i.nome: i for l in listas_de_chamada(unidade_de_teste(), self.hoje) for i in l['itens']}
         self.assertEqual(por_nome['Caio'].etiqueta, '80+')
         self.assertEqual(por_nome['Iris'].etiqueta, 'Gestante / colo')
         self.assertIsNone(por_nome['Ana'].etiqueta)
@@ -140,7 +141,7 @@ class AtenderTests(TestCase):
     def setUp(self):
         self.tec = criar_usuario('tec')
         self.psi = criar_usuario('psi', cargo=Usuario.Cargo.PSICOLOGO)
-        self.pessoa = Atendimento.objects.create(nome='Maria')
+        self.pessoa = Atendimento.objects.create(unidade=unidade_de_teste(), nome='Maria')
         self.url = reverse('triagem:atender', args=[self.pessoa.pk])
         self.dados = {'tipo_atendimento': 'ORIENTAÇÃO', 'motivo': 'DMAE', 'observacoes': 'ok'}
 
@@ -180,7 +181,7 @@ class AtenderTests(TestCase):
         self.assertContains(resp, 'acabou de ser atendido(a) por outro servidor')
 
     def test_tecnico_nao_atende_fila_psicossocial(self):
-        psico = Atendimento.objects.create(nome='João', status=S.AGUARDANDO_PSICO)
+        psico = Atendimento.objects.create(unidade=unidade_de_teste(), nome='João', status=S.AGUARDANDO_PSICO)
         self.client.force_login(self.tec)
         self.client.post(reverse('triagem:atender', args=[psico.pk]), self.dados)
         psico.refresh_from_db()
@@ -207,19 +208,19 @@ class NumeracaoTests(TestCase):
         self.dia = date(2026, 1, 5)
 
     def test_numero_sequencial_por_dia(self):
-        a = Atendimento.objects.create(nome='A', data=self.dia)
-        b = Atendimento.objects.create(nome='B', data=self.dia)
-        c = Atendimento.objects.create(nome='C', data=date(2026, 1, 6))
+        a = Atendimento.objects.create(unidade=unidade_de_teste(), nome='A', data=self.dia)
+        b = Atendimento.objects.create(unidade=unidade_de_teste(), nome='B', data=self.dia)
+        c = Atendimento.objects.create(unidade=unidade_de_teste(), nome='C', data=date(2026, 1, 6))
         self.assertEqual((a.numero, b.numero, c.numero), (1, 2, 1))
 
     def test_banco_recusa_numero_repetido_no_mesmo_dia(self):
-        Atendimento.objects.create(nome='A', data=self.dia, numero=1)
+        Atendimento.objects.create(unidade=unidade_de_teste(), nome='A', data=self.dia, numero=1)
         with self.assertRaises(IntegrityError), transaction.atomic():
-            Atendimento.objects.create(nome='B', data=self.dia, numero=1)
+            Atendimento.objects.create(unidade=unidade_de_teste(), nome='B', data=self.dia, numero=1)
 
     def test_colisao_de_numero_tenta_o_proximo(self):
-        Atendimento.objects.create(nome='A', data=self.dia)
-        novo = Atendimento(nome='B', data=self.dia)
+        Atendimento.objects.create(unidade=unidade_de_teste(), nome='A', data=self.dia)
+        novo = Atendimento(unidade=unidade_de_teste(), nome='B', data=self.dia)
         # Simula a corrida: o cálculo devolve um número que outra triagem acabou de usar.
         with mock.patch.object(Atendimento, '_proximo_numero', side_effect=[1, 2]):
             novo.save()
@@ -231,14 +232,14 @@ class HoraEntradaTests(TestCase):
     """A4: hora de entrada informada não é mais sobrescrita."""
 
     def test_hora_informada_e_preservada(self):
-        a = Atendimento.objects.create(nome='A', hora_entrada=time(7, 45))
+        a = Atendimento.objects.create(unidade=unidade_de_teste(), nome='A', hora_entrada=time(7, 45))
         a.refresh_from_db()
         self.assertEqual(a.hora_entrada, time(7, 45))
 
     def test_sem_hora_informada_usa_a_hora_atual(self):
         agora = momento(timezone.localdate(), time(10, 30))
         with mock.patch('django.utils.timezone.localtime', return_value=agora):
-            a = Atendimento.objects.create(nome='A')
+            a = Atendimento.objects.create(unidade=unidade_de_teste(), nome='A')
         self.assertEqual(a.hora_entrada, time(10, 30))
 
 
@@ -248,6 +249,7 @@ class ImportarPlanilhaTests(TestCase):
     def setUp(self):
         pasta = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(pasta.cleanup)
+        unidade_de_teste()
         self.caminho = str(Path(pasta.name) / 'planilha.xlsx')
         self._montar_planilha(self.caminho)
 
@@ -282,6 +284,7 @@ class ImportarPlanilhaTests(TestCase):
         wb.save(caminho)
 
     def importar(self, **opcoes):
+        opcoes.setdefault('unidade', 'CRAS Teste')
         call_command('importar_planilha', arquivo=self.caminho, stdout=StringIO(), **opcoes)
 
     def test_importa_sem_jogar_ninguem_na_fila_de_hoje_e_preserva_horas(self):
@@ -301,7 +304,7 @@ class ImportarPlanilhaTests(TestCase):
 
     def test_aba_do_historico_administrativo_nao_e_importada(self):
         saida = StringIO()
-        call_command('importar_planilha', arquivo=self.caminho, stdout=saida)
+        call_command('importar_planilha', arquivo=self.caminho, unidade='CRAS Teste', stdout=saida)
         self.assertNotIn('1S2024', saida.getvalue())
         for modelo in (Atendimento, RegistroAtendimento):
             self.assertFalse(modelo.objects.filter(nome='ANA').exists())  # só existe naquela aba
@@ -315,8 +318,21 @@ class ImportarPlanilhaTests(TestCase):
         self.importar(forcar=True)
         self.assertEqual(Atendimento.objects.count(), 2)
 
+    def test_unidade_precisa_existir(self):
+        with self.assertRaisesMessage(CommandError, 'Unidade "CRAS Inexistente" não encontrada'):
+            self.importar(unidade='CRAS Inexistente')
+        self.assertFalse(Atendimento.objects.exists())
+
+    def test_cada_unidade_recebe_a_sua_planilha(self):
+        outra = unidade_de_teste('CRAS Outro')
+        self.importar()
+        self.importar(unidade='cras outro')  # a trava vale por unidade
+        self.assertEqual(Atendimento.objects.da_unidade(outra).count(), 1)
+        self.assertEqual(Atendimento.objects.da_unidade(unidade_de_teste()).count(), 1)
+        self.assertEqual(TapDiario.objects.count(), 2)
+
     def test_banco_em_uso_nao_recebe_a_planilha_sem_forcar(self):
-        Certidao.objects.create(data_solicitacao=date(2026, 11, 5), quem_solicitou='Bia', de_quem='Ana')
+        Certidao.objects.create(unidade=unidade_de_teste(), data_solicitacao=date(2026, 11, 5), quem_solicitou='Bia', de_quem='Ana')
         with self.assertRaisesMessage(CommandError, 'já tem 1 registros'):
             self.importar()
         self.assertFalse(Atendimento.objects.exists())
@@ -387,19 +403,34 @@ class ImportarPlanilhaTests(TestCase):
 
 
 class DemoTriagensTests(TestCase):
-    def demo(self, *args):
-        call_command('demo_triagens', *args, stdout=StringIO())
+    def demo(self, *args, **opcoes):
+        call_command('demo_triagens', *args, stdout=StringIO(), **opcoes)
+
+    def test_com_duas_unidades_exige_o_nome_e_nao_mistura(self):
+        alfa, beta = unidade_de_teste('CRAS Alfa'), unidade_de_teste('CRAS Beta')
+        with self.assertRaisesMessage(CommandError, 'Informe a unidade'):
+            self.demo()
+        self.demo(unidade='CRAS Alfa')
+        self.demo(unidade='CRAS Beta')
+        for unidade in (alfa, beta):
+            self.assertGreater(Atendimento.objects.da_unidade(unidade).count(), 500)
+            servidores = Atendimento.objects.da_unidade(unidade).values_list('servidor_triagem__unidade', flat=True)
+            self.assertEqual(set(servidores), {unidade.pk})
+        self.demo('--remover', unidade='CRAS Alfa')
+        self.assertFalse(Atendimento.objects.da_unidade(alfa).exists())
+        self.assertTrue(Atendimento.objects.da_unidade(beta).exists())
+        self.assertEqual(Usuario.objects.filter(username__startswith='demo_').count(), 7)
 
     def test_cria_a_demonstracao_e_remove_sem_tocar_nos_dados_reais(self):
         servidor = criar_usuario('real')
-        real = Atendimento.objects.create(nome='Pessoa real', servidor_triagem=servidor)
-        RegistroAtendimento.objects.create(nome='Pessoa real', responsavel=servidor, atendimento_origem=real)
+        real = Atendimento.objects.create(unidade=unidade_de_teste(), nome='Pessoa real', servidor_triagem=servidor)
+        RegistroAtendimento.objects.create(unidade=unidade_de_teste(), nome='Pessoa real', responsavel=servidor, atendimento_origem=real)
 
         self.demo()
         hoje = timezone.localdate()
         demo = Atendimento.objects.filter(servidor_triagem__username__startswith='demo_')
         self.assertGreater(demo.filter(data__lt=hoje).count(), 500)
-        self.assertTrue(any(f["count"] for f in listas_de_chamada(hoje)), "hoje deveria ter gente na fila")
+        self.assertTrue(any(f["count"] for f in listas_de_chamada(unidade_de_teste(), hoje)), "hoje deveria ter gente na fila")
         # Os números de senha de hoje continuam depois da triagem real.
         self.assertFalse(demo.filter(data=hoje, numero=real.numero).exists())
         # Todo atendido tem o seu registro de atendimento ligado à triagem.
@@ -407,7 +438,7 @@ class DemoTriagensTests(TestCase):
         self.assertEqual(
             RegistroAtendimento.objects.filter(atendimento_origem__in=atendidos).count(), atendidos.count()
         )
-        self.assertFalse(Usuario.objects.get(username='demo_helena').has_usable_password())
+        self.assertFalse(Usuario.objects.get(username=f'demo_helena_{unidade_de_teste().pk}').has_usable_password())
 
         self.demo()  # rodar de novo substitui, não duplica
         self.assertEqual(Usuario.objects.filter(username__startswith='demo_').count(), 7)
@@ -448,7 +479,7 @@ class TriagemFilaEPrioridadeTests(TestCase):
         self.assertContains(resp, 'Senha Nº 1: Ana entrou na fila de atendimento psicossocial (PcD).')
 
     def test_rotulo_da_caixa_de_orientacao_na_triagem(self):
-        self.client.force_login(Usuario.objects.create_user('recepcao', password='x'))
+        self.client.force_login(Usuario.objects.create_user('recepcao', password='x', unidade=unidade_de_teste()))
         resp = self.client.get(reverse('triagem:registrar'))
         self.assertContains(resp, 'Orientações Realizadas na triagem (não entra na fila)')
         self.assertNotContains(resp, 'Resolvido na própria triagem')
@@ -466,7 +497,7 @@ class TriagemFilaEPrioridadeTests(TestCase):
 class MotivosDoAtendimentoTests(TestCase):
     def setUp(self):
         self.client.force_login(criar_usuario('tec'))
-        self.pessoa = Atendimento.objects.create(nome='Maria')
+        self.pessoa = Atendimento.objects.create(unidade=unidade_de_teste(), nome='Maria')
 
     def test_atender_aceita_varios_motivos_na_ordem_da_lista(self):
         self.client.post(reverse('triagem:atender', args=[self.pessoa.pk]), {
@@ -497,7 +528,7 @@ class MotivosDoAtendimentoTests(TestCase):
         self.assertEqual(trocar('DMAE', migracao.ANTIGO, migracao.NOVO), 'DMAE')
 
     def test_modal_marca_o_tipo_conforme_a_fila(self):
-        Atendimento.objects.create(nome='Psi', status=S.AGUARDANDO_PSICO)
+        Atendimento.objects.create(unidade=unidade_de_teste(), nome='Psi', status=S.AGUARDANDO_PSICO)
         self.client.force_login(criar_usuario('psi', cargo=Usuario.Cargo.PSICOLOGO))
         html = self.client.get(reverse('triagem:filas')).content.decode()
         self.assertEqual(html.count('value="ATENDIMENTO ADMINISTRATIVO" selected'), 1)

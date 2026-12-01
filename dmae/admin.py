@@ -15,7 +15,7 @@ class EvolucaoInline(admin.TabularInline):
 
 @admin.register(IsencaoDmae)
 class IsencaoDmaeAdmin(admin.ModelAdmin):
-    list_display = ('nome', 'solicitacao', 'codigo_imovel', 'data', 'resultado', 'servidor')
-    list_filter = ('resultado', 'solicitacao', 'data')
+    list_display = ('unidade', 'nome', 'solicitacao', 'codigo_imovel', 'data', 'resultado', 'servidor')
+    list_filter = ('unidade', 'resultado', 'solicitacao', 'data')
     search_fields = ('nome', 'cpf', 'codigo_imovel')
     inlines = [MembroInline, EvolucaoInline]

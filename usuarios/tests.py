@@ -1,5 +1,6 @@
 from django.test import TestCase
 from django.urls import reverse
+from unidades.testing import unidade_de_teste
 
 from .models import Usuario
 
@@ -13,7 +14,8 @@ class GestaoDeContasTests(TestCase):
 
     def criar(self, **dados):
         padrao = {'first_name': 'Rita', 'last_name': 'Lopes', 'username': 'rita', 'email': '',
-                  'cargo': 'ASSISTENTE_SOCIAL', 'password1': SENHA, 'password2': SENHA}
+                  'unidade': unidade_de_teste().pk, 'cargo': 'ASSISTENTE_SOCIAL',
+                  'password1': SENHA, 'password2': SENHA}
         return self.client.post(reverse('usuarios:criar'), {**padrao, **dados}, follow=True)
 
     def test_administrador_cria_conta_que_consegue_entrar(self):
@@ -39,7 +41,7 @@ class GestaoDeContasTests(TestCase):
         self.assertFalse(Usuario.objects.filter(username='rita').exists())
 
     def test_quem_nao_e_administrador_nao_acessa(self):
-        tec = Usuario.objects.create_user('tec', password='x', cargo='TECNICO_ADMINISTRATIVO')
+        tec = Usuario.objects.create_user('tec', password='x', unidade=unidade_de_teste(), cargo='TECNICO_ADMINISTRATIVO')
         self.client.force_login(tec)
         for url in (reverse('usuarios:lista'), reverse('usuarios:criar'),
                     reverse('usuarios:editar', args=[self.admin.pk])):
@@ -47,10 +49,10 @@ class GestaoDeContasTests(TestCase):
         self.assertNotContains(self.client.get(reverse('inicio')), 'manage_accounts')
 
     def test_editar_e_desativar_conta(self):
-        tec = Usuario.objects.create_user('tec', password='x', cargo='TECNICO_ADMINISTRATIVO', first_name='Téo')
+        tec = Usuario.objects.create_user('tec', password='x', unidade=unidade_de_teste(), cargo='TECNICO_ADMINISTRATIVO', first_name='Téo')
         self.client.post(reverse('usuarios:editar', args=[tec.pk]), {
             'first_name': 'Téo', 'last_name': 'Silva', 'username': 'tec', 'email': '',
-            'cargo': 'PSICOLOGO', 'is_active': 'on',
+            'unidade': unidade_de_teste().pk, 'cargo': 'PSICOLOGO', 'is_active': 'on',
         })
         tec.refresh_from_db()
         self.assertEqual((tec.last_name, tec.cargo), ('Silva', 'PSICOLOGO'))
@@ -70,7 +72,7 @@ class GestaoDeContasTests(TestCase):
         self.assertTrue(self.admin.is_superuser and self.admin.is_active)
 
     def test_definir_nova_senha(self):
-        tec = Usuario.objects.create_user('tec', password='antiga', cargo='TECNICO_ADMINISTRATIVO')
+        tec = Usuario.objects.create_user('tec', password='antiga', unidade=unidade_de_teste(), cargo='TECNICO_ADMINISTRATIVO')
         self.client.post(reverse('usuarios:senha', args=[tec.pk]),
                          {'new_password1': SENHA, 'new_password2': SENHA})
         tec.refresh_from_db()

@@ -6,7 +6,6 @@ from cras.validadores import validar_cpf
 
 from .models import Certidao
 
-CIDADE_PADRAO = 'UBERLÂNDIA - MG'
 
 
 class CertidaoForm(forms.ModelForm):

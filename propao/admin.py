@@ -15,7 +15,7 @@ class ProcedimentoInline(admin.TabularInline):
 
 @admin.register(RequerimentoProPao)
 class RequerimentoProPaoAdmin(admin.ModelAdmin):
-    list_display = ('nome', 'solicitacao', 'data', 'resultado', 'servidor')
-    list_filter = ('resultado', 'solicitacao', 'data')
+    list_display = ('unidade', 'nome', 'solicitacao', 'data', 'resultado', 'servidor')
+    list_filter = ('unidade', 'resultado', 'solicitacao', 'data')
     search_fields = ('nome', 'cpf')
     inlines = [PessoaInline, ProcedimentoInline]

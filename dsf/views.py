@@ -24,7 +24,7 @@ def somente_quem_preenche(view):
 
 @login_required
 def lista(request):
-    dsfs = Dsf.objects.select_related('tecnico_responsavel')
+    dsfs = Dsf.objects.da_unidade(request.unidade).select_related('tecnico_responsavel')
     return render(request, 'dsf/lista.html', {
         'dsfs': dsfs,
         'pode_preencher': pode_preencher_dsf(request.user),
@@ -41,7 +41,7 @@ def criar(request):
 
 @somente_quem_preenche
 def editar(request, pk):
-    dsf = get_object_or_404(Dsf, pk=pk)
+    dsf = get_object_or_404(Dsf.objects.da_unidade(request.unidade), pk=pk)
     if not dsf.pendente:
         messages.error(request, 'Só é possível editar um DSF pendente.')
         return redirect('dsf:lista')

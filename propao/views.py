@@ -11,7 +11,7 @@ from .models import RequerimentoProPao
 
 @login_required
 def lista(request):
-    requerimentos = RequerimentoProPao.objects.select_related('servidor')
+    requerimentos = RequerimentoProPao.objects.da_unidade(request.unidade).select_related('servidor')
     return render(request, 'propao/lista.html', {
         'requerimentos': requerimentos,
         **contar_situacoes(requerimentos),
@@ -25,7 +25,7 @@ def criar(request):
 
 @login_required
 def editar(request, pk):
-    requerimento = get_object_or_404(RequerimentoProPao, pk=pk)
+    requerimento = get_object_or_404(RequerimentoProPao.objects.da_unidade(request.unidade), pk=pk)
     if not requerimento.pendente:
         messages.error(request, 'Só é possível editar um requerimento pendente.')
         return redirect('propao:lista')

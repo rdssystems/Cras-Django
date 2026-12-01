@@ -23,7 +23,7 @@ class DsfForm(forms.ModelForm):
     class Meta:
         model = Dsf
         formfield_callback = campo_do_modelo(OPCOES_DE_MARCAR)
-        exclude = ['resultado', 'tecnico_responsavel', 'tecnico_legado']
+        exclude = ['unidade', 'resultado', 'tecnico_responsavel', 'tecnico_legado']
         widgets = {
             'observacoes': forms.Textarea(attrs={'rows': 3}),
             'realidade_habitacao': forms.Textarea(attrs={'rows': 4}),

@@ -15,7 +15,7 @@
     <div class="tabela-wrap">
         <table class="tabela tabela-usuarios">
             <thead>
-                <tr><th>Nome</th><th>Usuário</th><th>Cargo</th><th>Situação</th><th>Último acesso</th><th></th></tr>
+                <tr><th>Nome</th><th>Usuário</th><th>Unidade</th><th>Cargo</th><th>Situação</th><th>Último acesso</th><th></th></tr>
             </thead>
             <tbody>
                 {% for u in usuarios %}
@@ -30,6 +30,7 @@
                         </div>
                     </td>
                     <td>{{ u.username }}</td>
+                    <td>{{ u.unidade|default:'—' }}</td>
                     <td>
                         {% if u.cargo == 'PSICOLOGO' or u.cargo == 'ASSISTENTE_SOCIAL' %}
                         <span class="badge-pill badge-azul"><span class="dot"></span>{{ u.get_cargo_display }}</span>

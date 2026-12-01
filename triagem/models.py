@@ -5,12 +5,14 @@ from django.db import IntegrityError, models, transaction
 from django.db.models import Max
 from django.utils import timezone
 
+from unidades.models import ModeloDaUnidade
+
 
 def hora_atual():
     return timezone.localtime().time()
 
 
-class Atendimento(models.Model):
+class Atendimento(ModeloDaUnidade):
     class Status(models.TextChoices):
         ATENDIDO_TRIAGEM = 'ATENDIDO TRIAGEM / ORIENTAÇÃO', 'ATENDIDO TRIAGEM / ORIENTAÇÃO'
         ATENDIDO = 'ATENDIDO', 'ATENDIDO'
@@ -57,7 +59,9 @@ class Atendimento(models.Model):
         verbose_name = 'Atendimento (Triagem)'
         verbose_name_plural = 'Atendimentos (Triagem)'
         constraints = [
-            models.UniqueConstraint(fields=['data', 'numero'], name='triagem_numero_unico_por_dia'),
+            models.UniqueConstraint(
+                fields=['unidade', 'data', 'numero'], name='triagem_numero_unico_por_unidade_e_dia'
+            ),
         ]
 
     TENTATIVAS_NUMERO = 5
@@ -69,7 +73,7 @@ class Atendimento(models.Model):
         if self.numero:
             return super().save(*args, **kwargs)
         # Duas triagens simultâneas podem calcular o mesmo número; a constraint
-        # (data, numero) barra a segunda, que tenta de novo com o próximo livre.
+        # (unidade, data, numero) barra a segunda, que tenta de novo com o próximo livre.
         for tentativa in range(self.TENTATIVAS_NUMERO):
             self.numero = self._proximo_numero()
             try:
@@ -81,7 +85,7 @@ class Atendimento(models.Model):
                     raise
 
     def _proximo_numero(self):
-        ultimo = Atendimento.objects.filter(data=self.data).aggregate(m=Max('numero'))['m']
+        ultimo = Atendimento.objects.filter(unidade=self.unidade_id, data=self.data).aggregate(m=Max('numero'))['m']
         return (ultimo or 0) + 1
 
     @property
@@ -234,10 +238,10 @@ def pode_atender(usuario, status):
     return usuario.cargo is not None
 
 
-def listas_de_chamada(dia):
-    """As duas filas do dia (administrativa e psicossocial), cada uma já na ordem de chamada."""
+def listas_de_chamada(unidade, dia):
+    """As duas filas do dia na unidade (administrativa e psicossocial), cada uma já na ordem de chamada."""
     administrativo, psicossocial = [], []
-    for item in Atendimento.objects.filter(data=dia, status__in=STATUS_FILA):
+    for item in Atendimento.objects.da_unidade(unidade).filter(data=dia, status__in=STATUS_FILA):
         (psicossocial if item.status in STATUS_PSICOSSOCIAL else administrativo).append(item)
 
     def ordem(item):

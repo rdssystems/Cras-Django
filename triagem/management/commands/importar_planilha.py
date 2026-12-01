@@ -12,6 +12,7 @@ from certidoes.models import Certidao
 from dsf.models import Dsf
 from tap.models import TapDiario
 from triagem.models import Atendimento
+from unidades.comandos import unidade_do_comando
 
 ABA_CERTIDOES = 'CERTIDÕES'
 ABA_DSF = 'DSF CONCLUÍDO'
@@ -98,18 +99,23 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument('--arquivo', type=str, default=str(settings.BASE_DIR / 'PROJETO BANCO DE DADOS - CRAS.xlsx'))
+        parser.add_argument('--unidade', required=True, help='Nome da unidade que recebe os dados.')
         parser.add_argument(
             '--forcar', action='store_true',
-            help='Importa mesmo que o banco já tenha registros (pode DUPLICAR os dados).',
+            help='Importa mesmo que a unidade já tenha registros (pode DUPLICAR os dados).',
         )
 
     def handle(self, *args, **opcoes):
         caminho = opcoes['arquivo']
+        self.unidade = unidade_do_comando(opcoes['unidade'])
         # O TAP fica de fora da conferência: ele usa update_or_create e não duplica.
-        existentes = sum(m.objects.count() for m in (Atendimento, RegistroAtendimento, Certidao, Dsf))
+        existentes = sum(
+            m.objects.da_unidade(self.unidade).count()
+            for m in (Atendimento, RegistroAtendimento, Certidao, Dsf)
+        )
         if existentes and not opcoes['forcar']:
             raise CommandError(
-                f'O banco já tem {existentes} registros de triagem, atendimento, certidão ou DSF. '
+                f'{self.unidade} já tem {existentes} registros de triagem, atendimento, certidão ou DSF. '
                 'Importar agora pode DUPLICAR os dados. Se for mesmo isso, use --forcar.'
             )
         wb = openpyxl.load_workbook(caminho, data_only=True, read_only=True)
@@ -119,7 +125,7 @@ class Command(BaseCommand):
                 self._importar(wb)
         finally:
             wb.close()
-        self.stdout.write(self.style.SUCCESS('Importação concluída.'))
+        self.stdout.write(self.style.SUCCESS(f'Importação concluída em {self.unidade}.'))
 
     def _importar(self, wb):
         # Linhas sem data são puladas: antes viravam "hoje" e caíam na fila do dia.
@@ -134,6 +140,7 @@ class Command(BaseCommand):
                 sem_data += 1
                 continue
             Atendimento.objects.create(
+                unidade=self.unidade,
                 data=data,
                 nome=nome,
                 cpf=texto(linha[3]) if len(linha) > 3 else '',
@@ -157,6 +164,7 @@ class Command(BaseCommand):
                 ignorados += 1
                 continue
             RegistroAtendimento.objects.create(
+                unidade=self.unidade,
                 data=data,
                 nome=nome,
                 cpf=texto(linha[2]) if len(linha) > 2 else '',
@@ -186,7 +194,8 @@ class Command(BaseCommand):
                 valor = linha[col_tap] if len(linha) > col_tap else None
                 if isinstance(dia, (int, float)) and isinstance(valor, (int, float)):
                     TapDiario.objects.update_or_create(
-                        data=date(2026, mes, int(dia)), defaults={'tap_diario': int(valor)}
+                        unidade=self.unidade, data=date(2026, mes, int(dia)),
+                        defaults={'tap_diario': int(valor)},
                     )
                     n += 1
         self.stdout.write(self.style.SUCCESS(f'TAP 2026: {n} lançamentos diários importados.'))
@@ -216,6 +225,7 @@ class Command(BaseCommand):
                 ('Data da entrega', nota_entrega),
             ) if nota]
             Certidao.objects.create(
+                unidade=self.unidade,
                 data_solicitacao=solicitacao,
                 quem_solicitou=corta(texto_ou_data(celula(1)), 200),
                 de_quem=corta(texto_ou_data(celula(2)), 200),
@@ -253,6 +263,7 @@ class Command(BaseCommand):
                 resultado = ''  # sem resultado na planilha: a lista mostra "—" em vez de inventar
                 sem_resultado += 1
             Dsf.objects.create(
+                unidade=self.unidade,
                 nome=corta(nome, 200),
                 beneficio_solicitado=beneficio_dsf(texto(linha[1]) if len(linha) > 1 else ''),
                 data=data,

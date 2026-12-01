@@ -1,16 +1,20 @@
 from django import forms
 from django.contrib.auth.forms import UserCreationForm
+from django.db.models import Q
+
+from unidades.models import Unidade
 
 from .models import Usuario
 
-CAMPOS = ['first_name', 'last_name', 'username', 'email', 'cargo', 'is_superuser']
+CAMPOS = ['first_name', 'last_name', 'username', 'email', 'unidade', 'cargo', 'is_superuser']
 ROTULOS = {
     'first_name': 'Nome',
     'last_name': 'Sobrenome',
     'username': 'Usuário (para entrar no sistema)',
     'email': 'E-mail',
+    'unidade': 'Unidade',
     'cargo': 'Cargo',
-    'is_superuser': 'Administrador do sistema (pode criar e editar contas)',
+    'is_superuser': 'Administrador do sistema (acessa todas as unidades e gerencia contas e unidades)',
     'is_active': 'Conta ativa',
 }
 
@@ -23,11 +27,18 @@ def estilizar(form):
         campo.widget.attrs.setdefault('class', classe)
     form.fields['first_name'].required = True
     form.fields['cargo'].choices = [('', 'Selecione…'), *Usuario.Cargo.choices]
+    # Só unidades ativas, mais a que a conta já tem.
+    form.fields['unidade'].queryset = Unidade.objects.filter(Q(ativa=True) | Q(pk=form.instance.unidade_id))
+    form.fields['unidade'].empty_label = 'Selecione…'
 
 
-def validar_cargo(form, dados):
-    # Quem não é administrador precisa de cargo: é o cargo que libera a fila psicossocial ou a administrativa.
-    if not dados.get('is_superuser') and not dados.get('cargo'):
+def validar_vinculo(form, dados):
+    # Quem não é administrador precisa de unidade (o que ele enxerga) e de cargo (as filas que atende).
+    if dados.get('is_superuser'):
+        return
+    if not dados.get('unidade'):
+        form.add_error('unidade', 'Escolha a unidade.')
+    if not dados.get('cargo'):
         form.add_error('cargo', 'Escolha o cargo.')
 
 
@@ -44,7 +55,7 @@ class UsuarioCriarForm(UserCreationForm):
 
     def clean(self):
         dados = super().clean()
-        validar_cargo(self, dados)
+        validar_vinculo(self, dados)
         return dados
 
     def save(self, commit=True):
@@ -69,7 +80,7 @@ class UsuarioEditarForm(forms.ModelForm):
 
     def clean(self):
         dados = super().clean()
-        validar_cargo(self, dados)
+        validar_vinculo(self, dados)
         if self.editor and self.instance.pk == self.editor.pk:
             # Evita trancar o sistema sem nenhum administrador.
             if not dados.get('is_superuser'):

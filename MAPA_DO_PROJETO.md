@@ -28,7 +28,8 @@ O núcleo é o fluxo **triagem → fila → atendimento**:
 | *(documento Word)* | `propao` | `RequerimentoProPao`, `PessoaProPao`, `ProcedimentoProPao` | Menu "PRÓ-PÃO": requerimento, com lista, criação e edição enquanto pendente |
 | 2026 TAP MENSAL | `tap` | `TapDiario` | Grade mensal editável |
 | 1S2024 ATENDIMENTO ADMINISTRATI | — | — | Removida do sistema em 27/11/2026 (não deveria ter sido importada) |
-| *(nova)* | `usuarios` | `Usuario` | Usuário customizado com `cargo` |
+| *(nova)* | `usuarios` | `Usuario` | Usuário customizado com `unidade` e `cargo` |
+| *(nova)* | `unidades` | `Unidade` | Unidades de CRAS (desde 01/12/2026, branch `multi-unidade`). Todos os modelos de registro acima têm a FK `unidade`; regras na seção 4.0 do CLAUDE.md |
 
 ---
 
@@ -79,7 +80,8 @@ Gestao Cras Django/
 │   ├── views.py                       # view "inicio" (Painel)
 │   ├── templatetags/cras_extras.py    # filtros get_item, split, startswith, status_classe
 │   └── static/cras/css/tema.css
-├── usuarios/                          # Usuario(AbstractUser) + cargo
+├── unidades/                          # Unidade, middleware da unidade atual, testes de separação
+├── usuarios/                          # Usuario(AbstractUser) + unidade + cargo
 ├── triagem/                           # Atendimento, filas, regras de prioridade/permissão
 │   └── management/commands/importar_planilha.py
 ├── atendimentos/                      # RegistroAtendimento
@@ -213,6 +215,7 @@ erDiagram
 
 Pontos importantes:
 
+- **Unidade (01/12/2026):** `Unidade` 1—N com `Usuario` (opcional só para administrador) e com `Atendimento`, `RegistroAtendimento`, `Certidao`, `Dsf`, `IsencaoDmae`, `RequerimentoProPao` e `TapDiario` (obrigatória, `PROTECT`). Senha da fila única por (`unidade`, `data`, `numero`) e TAP por (`unidade`, `data`). Essas relações não estão desenhadas no diagrama.
 - **Todos os FKs para `Usuario` usam `SET_NULL`**: apagar um servidor não apaga histórico.
 - **Não existe entidade "Cidadão/Pessoa".** Nome e CPF são repetidos em `Atendimento`, `RegistroAtendimento` e nas fichas, sem ligação entre eles. Também não há validação nem normalização de CPF.
 - `TapDiario` não tem nenhum vínculo com usuário.
@@ -222,11 +225,12 @@ Pontos importantes:
 
 ## 5. Rotas
 
-Todas as views usam `@login_required`. Fora a regra de fila (seção 6), **qualquer usuário logado acessa e edita tudo**.
+Todas as views usam `@login_required` e filtram pela unidade atual (`request.unidade`). Fora a regra de fila (seção 6), **qualquer usuário logado acessa e edita tudo**.
 
 | URL | View | Template | O que faz |
 |---|---|---|---|
 | `/` | `cras.views.inicio` | `inicio.html` | Painel do dia: total, aguardando, atendidos, espera média e as duas filas (administrativa e psicossocial) com os 5 próximos a chamar; abaixo, os gráficos (seção 8.1) |
+| `/unidades/`, `nova/`, `<pk>/editar/`, `trocar/` | `unidades.*` | `unidades/lista.html`, `form.html` | Cadastro de unidades e troca da unidade em uso (POST), só administrador |
 | `/login/`, `/logout/` | `LoginView` / `LogoutView` | `registration/login.html` | Autenticação (logout via POST) |
 | `/admin/` | Django admin | — | Edição bruta de tudo |
 | `/usuarios/`, `nova/`, `<pk>/editar/`, `<pk>/senha/`, `<pk>/ativar/` | `usuarios.*` | `usuarios/lista.html`, `form.html`, `senha.html` | Contas de usuário, só para administrador (seção 6.4) |
@@ -338,7 +342,9 @@ Comando: [triagem/management/commands/importar_planilha.py](triagem/management/c
 | CERTIDÕES | `Certidao` | Desde 26/11/2026; detalhes na seção 8 do CLAUDE.md |
 | DSF CONCLUÍDO | `Dsf` | Desde 26/11/2026; idem |
 
-**Trava:** se o banco já tiver triagens, atendimentos, certidões ou DSF, o comando **se recusa a rodar**, porque poderia duplicar os dados. Para forçar mesmo assim: `python manage.py importar_planilha --forcar`.
+**Unidade:** desde 01/12/2026 (branch `multi-unidade`), `--unidade "Nome"` é obrigatório.
+
+**Trava:** se a unidade já tiver triagens, atendimentos, certidões ou DSF, o comando **se recusa a rodar**, porque poderia duplicar os dados. Para forçar mesmo assim: `python manage.py importar_planilha --unidade "Nome" --forcar`.
 
 **Situação da planilha atual:**
 
@@ -399,7 +405,9 @@ A seção *Histórico administrativo* (5 gráficos) foi removida em 27/11/2026.
 
 > Em 23/11/2026 o banco recebeu a demonstração do `demo_triagens`: cerca de 950 triagens e 670 registros de atendimento fictícios, além dos números acima. Para voltar ao estado real: `python manage.py demo_triagens --remover`.
 
-Testes: `python manage.py test` → **100 testes, 99 passando** em 27/11/2026 (a falha é a das filas no Painel; ver CLAUDE.md). Ficam em [triagem/tests.py](triagem/tests.py), [tap/tests.py](tap/tests.py), [cras/tests.py](cras/tests.py) para os gráficos do Painel, [usuarios/tests.py](usuarios/tests.py) para as contas, [dsf/tests.py](dsf/tests.py), [certidoes/tests.py](certidoes/tests.py), [dmae/tests.py](dmae/tests.py) e [propao/tests.py](propao/tests.py).
+Testes: `python manage.py test` → **132 testes, 131 passando** em 01/12/2026 na branch `multi-unidade` (a falha é a das filas no Painel; ver CLAUDE.md). Ficam no `tests.py` de cada app, mais [unidades/tests_isolamento.py](unidades/tests_isolamento.py).
+
+> Desde 01/12/2026 o banco local está migrado para multiunidade: todos os registros são do *CRAS Morumbi*.
 
 > ⚠️ O `importar_planilha` **já foi executado**. Agora o comando se recusa a rodar de novo sem `--forcar`.
 
@@ -434,7 +442,7 @@ Todos foram confirmados lendo o código e, quando possível, executando trechos 
 |---|---|---|
 | B1 ✅ | **Versionamento** | Desde 23/11/2026 a pasta tem repositório git próprio, publicado em [github.com/rdssystems/Cras-Django](https://github.com/rdssystems/Cras-Django). O repositório é **público**. O `.gitignore` exclui `db.sqlite3`, `*.xlsx` e `summary.json`, que têm nome, CPF e telefone de cidadãos. Confira o `git status` antes de cada commit. |
 | B2 ✅ | **Configuração de produção** | Resolvido em 26/11/2026. O `settings.py` lê DEBUG, chave, hosts, origens CSRF e caminho do banco de variáveis de ambiente, e sem chave em produção o sistema não sobe. Produção usa gunicorn + whitenoise via `compose.prod.yaml`, publicada na VPS pelo Tailscale Funnel (detalhes na seção 7.1 do CLAUDE.md). A chave `django-insecure-…` do código continua pública, mas só vale no modo de desenvolvimento. |
-| B3 | **Testes** | ◐ Hoje há 100 testes. A lista de atendimentos continua sem testes. |
+| B3 | **Testes** | ◐ Cobrem quase tudo, incluindo a separação entre unidades. A lista de atendimentos só é testada nessa separação. |
 | B4 ◐ | **Permissões** | Há regra para as filas e para a ficha do DSF (Assistente Social, Psicólogo(a) ou administrador). No resto, qualquer usuário logado edita certidões, Isenção DMAE (com o parecer social), PRÓ-PÃO (com a análise do sistema) e TAP. Não há trilha de auditoria. |
 | B5 ◐ | **Importador não idempotente** | Há uma trava que exige `--forcar` para reimportar, e desde 26/11/2026 a importação roda numa transação única (tudo ou nada). Mesmo assim, só o TAP usa `update_or_create`, e o resto duplica quando forçado. Também desde 26/11/2026 importa **Certidões** e **DSF**, com os nomes de servidor e técnico nos campos `*_legado` e o texto das colunas de data em `observacoes`. |
 | B6 | **Performance** | `/atendimentos/` lista **tudo**, sem paginação. Com a aba REGISTRO DE ATENDIMENTOS importada (~42 mil linhas), a página fica pesada. O filtro de data também não mantém o valor escolhido. A demonstração confirmou o problema: com 675 registros, a página tem 61 mil px de altura e leva 1,6 s para carregar. |

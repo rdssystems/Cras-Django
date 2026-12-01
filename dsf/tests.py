@@ -4,6 +4,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from usuarios.models import Usuario
+from unidades.testing import unidade_de_teste
 
 from .forms import ReaisField
 from .models import Dsf, MembroFamiliar
@@ -12,7 +13,7 @@ CPF_DE_TESTE = '52998224725'  # exemplo com dígitos verificadores válidos
 
 
 def usuario(nome='tec', cargo='ASSISTENTE_SOCIAL', **extra):
-    return Usuario.objects.create_user(nome, password='x', cargo=cargo, **extra)
+    return Usuario.objects.create_user(nome, password='x', unidade=unidade_de_teste(), cargo=cargo, **extra)
 
 
 def dados(membros=(), iniciais=0, **campos):
@@ -110,7 +111,7 @@ class EditarDsfTests(TestCase):
     def setUp(self):
         self.autor = usuario('autor')
         self.client.force_login(usuario('visita'))
-        self.dsf = Dsf.objects.create(
+        self.dsf = Dsf.objects.create(unidade=unidade_de_teste(), 
             nome='Ana Exemplo', data='2026-11-26', beneficio_solicitado='CESTA BÁSICA', ficha_preenchida=True,
             renda_familiar=Decimal('1412.00'), tecnico_responsavel=self.autor,
         )
@@ -154,7 +155,7 @@ class EditarDsfTests(TestCase):
 
 class QuemPreencheODsfTests(TestCase):
     def setUp(self):
-        self.dsf = Dsf.objects.create(
+        self.dsf = Dsf.objects.create(unidade=unidade_de_teste(), 
             nome='Ana Exemplo', data='2026-11-26', beneficio_solicitado='CESTA BÁSICA', ficha_preenchida=True,
         )
         self.editar = reverse('dsf:editar', args=[self.dsf.pk])

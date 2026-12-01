@@ -828,3 +828,18 @@ h1, h2, h3, h4, h5, h6 { font-weight: 600; }
 .ficha-resultado { margin: .25rem 0 0; font-weight: 600; }
 @media (max-width: 575px) { .ficha .form-row.duas { grid-template-columns: minmax(0, 1fr); } }
 .tabela td.col-pessoa { min-width: 12rem; }
+
+/* Unidade na barra superior: texto para o servidor, seletor para o administrador do sistema. */
+.topbar-unidade { display: flex; flex-direction: column; margin: 0; max-width: 12rem; color: #fff; line-height: 1.2; }
+.topbar-unidade label, .topbar-unidade .rotulo { font-size: .65rem; text-transform: uppercase; letter-spacing: .06em; color: #e4e7f7; margin: 0; }
+.topbar-unidade strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .875rem; font-weight: 600; }
+.topbar-unidade select { max-width: 100%; min-height: 30px; padding: .1rem .25rem; font: inherit; font-size: .85rem; font-weight: 600; color: #fff; background: transparent; border: 1px solid rgba(255,255,255,.55); border-radius: .4rem; cursor: pointer; }
+.topbar-unidade select option { color: var(--on-surface); background: #fff; }
+.topbar-unidade select:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+@media (min-width: 1101px) and (max-width: 1200px) { .topbar-unidade { max-width: 8.5rem; } }
+@media (max-width: 1100px) {
+  .navegacao-principal .topbar-unidade { max-width: none; padding: 0 .8rem; color: var(--on-surface); }
+  .navegacao-principal .topbar-unidade label, .navegacao-principal .topbar-unidade .rotulo { color: var(--muted); }
+  .navegacao-principal .topbar-unidade strong { white-space: normal; }
+  .navegacao-principal .topbar-unidade select { min-height: 44px; color: var(--on-surface); border-color: var(--border); }
+}

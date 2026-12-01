@@ -5,6 +5,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from usuarios.models import Usuario
+from unidades.testing import unidade_de_teste
 
 from .models import Certidao
 
@@ -22,7 +23,7 @@ def dados(**campos):
 
 class NovaCertidaoTests(TestCase):
     def setUp(self):
-        self.servidor = Usuario.objects.create_user('adm', password='x', cargo='TECNICO_ADMINISTRATIVO')
+        self.servidor = Usuario.objects.create_user('adm', password='x', unidade=unidade_de_teste(), cargo='TECNICO_ADMINISTRATIVO')
         self.client.force_login(self.servidor)
 
     def test_formulario_traz_a_ficha_com_data_de_hoje_e_sem_acompanhamento(self):
@@ -62,8 +63,8 @@ class NovaCertidaoTests(TestCase):
 
 class EditarCertidaoTests(TestCase):
     def setUp(self):
-        self.client.force_login(Usuario.objects.create_user('adm', password='x'))
-        self.antiga = Certidao.objects.create(  # como as importadas da planilha
+        self.client.force_login(Usuario.objects.create_user('adm', password='x', unidade=unidade_de_teste()))
+        self.antiga = Certidao.objects.create(unidade=unidade_de_teste(),   # como as importadas da planilha
             data_solicitacao=date(2026, 11, 5), quem_solicitou='Bia Exemplo', de_quem='Ana Exemplo',
             data_recebimento=date(2026, 11, 12), data_entrega=date(2026, 11, 20),
         )

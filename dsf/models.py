@@ -3,6 +3,7 @@ from django.db import models
 
 from cras.campos import reais, sim_nao, texto
 from cras.escolhas import EstadoCivil, Resultado
+from unidades.models import ModeloDaUnidade
 from usuarios.models import Usuario
 
 # A ficha do DSF é feita por estes cargos (e pelo administrador do sistema).
@@ -13,7 +14,7 @@ def pode_preencher_dsf(usuario):
     return usuario.is_authenticated and (usuario.is_superuser or usuario.cargo in CARGOS_DO_DSF)
 
 
-class Dsf(models.Model):
+class Dsf(ModeloDaUnidade):
     """Diagnóstico Sócio Familiar (DSF): a ficha de papel do CRAS, mais o parecer.
 
     Os registros importados da planilha só têm nome, benefício, data, resultado e técnico

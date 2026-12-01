@@ -3,9 +3,10 @@ from django.db import models
 
 from cras.campos import reais, sim_nao, texto
 from cras.escolhas import EstadoCivil, Resultado, Solicitacao
+from unidades.models import ModeloDaUnidade
 
 
-class RequerimentoProPao(models.Model):
+class RequerimentoProPao(ModeloDaUnidade):
     """Requerimento do PRÓ-PÃO: a ficha de papel do CRAS."""
 
     Resultado = Resultado

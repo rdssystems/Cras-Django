@@ -5,9 +5,10 @@ from django.db import models
 
 from cras.campos import reais, sim_nao, texto
 from cras.escolhas import EstadoCivil, Resultado, Solicitacao
+from unidades.models import ModeloDaUnidade
 
 
-class IsencaoDmae(models.Model):
+class IsencaoDmae(ModeloDaUnidade):
     """Requerimento DMAE (Leis nº 309/2003 e 315/2003): a ficha de papel do CRAS."""
 
     Resultado = Resultado

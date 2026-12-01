@@ -15,7 +15,7 @@ def somente_administrador(view):
     @login_required
     def protegida(request, *args, **kwargs):
         if not request.user.is_superuser:
-            messages.error(request, 'Só o administrador do sistema pode gerenciar contas.')
+            messages.error(request, 'Só o administrador do sistema pode gerenciar contas e unidades.')
             return redirect('inicio')
         return view(request, *args, **kwargs)
     return protegida
@@ -23,13 +23,15 @@ def somente_administrador(view):
 
 @somente_administrador
 def lista(request):
-    usuarios = Usuario.objects.order_by('-is_active', 'first_name', 'last_name', 'username')
+    usuarios = Usuario.objects.select_related('unidade').order_by(
+        '-is_active', 'unidade__nome', 'first_name', 'last_name', 'username'
+    )
     return render(request, 'usuarios/lista.html', {'usuarios': usuarios})
 
 
 @somente_administrador
 def criar(request):
-    form = UsuarioCriarForm(request.POST or None)
+    form = UsuarioCriarForm(request.POST or None, initial={'unidade': request.unidade})
     if form.is_valid():
         usuario = form.save()
         messages.success(request, f'Conta de {usuario} criada. Usuário para entrar: {usuario.username}.')

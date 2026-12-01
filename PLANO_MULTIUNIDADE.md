@@ -1,6 +1,6 @@
 # Plano: várias unidades de CRAS (multiunidade)
 
-> **Situação (01/12/2026): proposta, aguardando as decisões da seção 8.** Nada foi implementado.
+> **Situação (01/12/2026): etapas 1 a 5 prontas na branch `multi-unidade`, aguardando validação no localhost.** A VPS não mudou. As recomendações da seção 8 foram aprovadas.
 
 ## 1. Objetivo
 
@@ -90,7 +90,7 @@ O trabalho fica numa branch separada (`multi-unidade`), para a versão publicada
 
 **Colaboração:** a mudança toca quase todos os apps. Vale combinar com o Isaque para evitar alterações grandes nos mesmos arquivos nesse período.
 
-## 8. Decisões pendentes
+## 8. Decisões (aprovadas em 01/12/2026: valem as recomendações)
 
 | # | Pergunta | Recomendação |
 |---|---|---|
@@ -101,6 +101,17 @@ O trabalho fica numa branch separada (`multi-unidade`), para a versão publicada
 
 Não é necessário agora: a lista das outras unidades, que pode ser cadastrada pela tela.
 
-## 9. Fora deste plano
+## 9. Roteiro para validar no localhost
+
+1. Entrar com o administrador. A barra superior mostra o seletor **Unidade**, em *CRAS Morumbi*, com os dados de sempre.
+2. *Administrador → Unidades → Nova unidade*: criar uma unidade de teste.
+3. *Administrador → Usuários → Nova conta*: criar uma conta de cada cargo na unidade de teste.
+4. Entrar com uma dessas contas (de preferência em uma janela anônima): filas, Painel, fichas e TAP devem estar vazios.
+5. Registrar uma triagem: a senha começa em 1. Atender e conferir o Controle diário.
+6. Criar uma certidão, um DSF, um requerimento DMAE, um PRÓ-PÃO e preencher o TAP.
+7. Voltar ao administrador: no *CRAS Morumbi* nada disso aparece; ao trocar para a unidade de teste, aparece.
+8. Desativar a unidade de teste: a conta dela passa a ver o aviso de conta sem unidade.
+
+## 10. Fora deste plano
 
 Cadastro único de cidadão, transferência de registros entre unidades, deferimento e PDFs das fichas, e as permissões por cargo ainda em aberto. Quando os PDFs forem feitos, o nome da unidade no cabeçalho virá do cadastro.

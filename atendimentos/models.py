@@ -2,8 +2,10 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
+from unidades.models import ModeloDaUnidade
 
-class RegistroAtendimento(models.Model):
+
+class RegistroAtendimento(ModeloDaUnidade):
     class Tipo(models.TextChoices):
         PSICOSSOCIAL = 'ATENDIMENTO PSICOSSOCIAL', 'ATENDIMENTO PSICOSSOCIAL'
         ADMINISTRATIVO = 'ATENDIMENTO ADMINISTRATIVO', 'ATENDIMENTO ADMINISTRATIVO'

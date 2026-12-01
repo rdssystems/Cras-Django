@@ -10,6 +10,11 @@ class Usuario(AbstractUser):
         TECNICO_ADMINISTRATIVO = 'TECNICO_ADMINISTRATIVO', 'Administrativo'
 
     cargo = models.CharField('Cargo', max_length=30, choices=Cargo.choices, blank=True, null=True)
+    # Obrigatória para quem não é administrador do sistema (ele escolhe a unidade na barra superior).
+    unidade = models.ForeignKey(
+        'unidades.Unidade', verbose_name='Unidade', on_delete=models.PROTECT,
+        null=True, blank=True, related_name='usuarios',
+    )
 
     def __str__(self):
         return self.get_full_name() or self.username
