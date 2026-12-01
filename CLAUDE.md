@@ -4,6 +4,7 @@
 
 1. **Leia este arquivo inteiro antes de qualquer mudança.** O Claude Code o carrega no início da sessão; se ele for editado durante a sessão, leia de novo.
 2. **Para detalhes**, use o [MAPA_DO_PROJETO.md](MAPA_DO_PROJETO.md): diagrama de modelos, tabela de rotas, histórico de bugs (A1–A7, C1–C2) e achados de risco (B1–B12).
+   - Para tudo sobre **várias unidades**, leia o [PLANO_MULTIUNIDADE.md](PLANO_MULTIUNIDADE.md).
 3. **Depois de toda mudança, atualize este arquivo na mesma tarefa.** Vale para mudança de comportamento, modelo, rota, regra de negócio, comando, dependência, convenção ou decisão do usuário.
    - Também atualize o MAPA quando a mudança tocar modelos, rotas, regras ou achados.
    - Registre decisões com data (DD/MM/AAAA) na seção 11.
@@ -324,9 +325,11 @@ A lista de atendimentos ainda não tem testes. Toda mudança de regra deve vir c
 | 27/11/2026 | O usuário autorizou subir só a correção das datas de certidão (commit `9e96669`); VPS atualizada no mesmo dia. Conferidas as 490 certidões contra a planilha: nenhuma data perdida. O restante continua apenas no localhost. |
 | 27/11/2026 | O usuário mandou publicar o que estava só no localhost: motivos novos, rótulo da triagem, menu *Gestão* e os quatro formulários. Os "só no localhost" acima são anteriores a esta publicação. |
 | 27/11/2026 | **Histórico administrativo removido** do sistema, do localhost e da produção, com os gráficos do Painel que o usavam: os dados vieram da planilha no início do desenvolvimento e não deveriam ter subido. Escolhas do agente: apagar também o modelo e a importação, compactar o banco e tirar o histórico das cópias de segurança. |
+| 01/12/2026 | O sistema vai atender **várias unidades de CRAS**, com cada conta vinculada à sua unidade e ao seu cargo. Os dados em produção são do **CRAS Morumbi**. Fazer e validar no localhost antes de atualizar a VPS (isso suspende, para esta mudança, a publicação automática). Por enquanto, só o planejamento. |
 
 ## 12. Pendências (próximos passos)
 
+0. **Multiunidade:** plano em [PLANO_MULTIUNIDADE.md](PLANO_MULTIUNIDADE.md), aguardando as 4 decisões da seção 8 dele. Nada implementado.
 1. **Permissões por cargo:** aguarda a resposta do usuário. Hoje, a sugestão do agente é:
    - Psicólogo(a) e Assistente Social continuam atendendo a fila administrativa.
    - O Administrativo continua vendo os nomes da fila psicossocial.
