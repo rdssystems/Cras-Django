@@ -25,7 +25,7 @@ O núcleo é o fluxo **triagem → fila → atendimento**:
 2. A pessoa entra numa de **duas filas**: Atendimento administrativo ou Atendimento psicossocial.
 3. Um servidor com o cargo certo clica em **Atender**. O sistema grava o atendimento (`RegistroAtendimento`) e tira a pessoa da fila.
 
-O sistema atende **várias unidades de CRAS** (desde 01/12/2026, na branch `multi-unidade`): cada unidade vê só os próprios dados (seção 4.0).
+O sistema atende **várias unidades de CRAS** (desde 01/12/2026): cada unidade vê só os próprios dados (seção 4.0).
 
 O atendimento é **só presencial**: não existe agendamento online, que foi removido em 23/11/2026.
 
@@ -240,7 +240,7 @@ Pontos do modelo de dados:
 - **O banco da VPS é outro**, separado do local. Ele começou vazio em 26/11/2026 e, no mesmo dia, recebeu a planilha atual do CRAS Morumbi (`BANCO DE DADOS MORUMBI.xlsx`, a pedido do usuário). Nunca copie o banco local (com dados antigos e com a demonstração) para a VPS sem o usuário pedir.
 - **Histórico administrativo removido (27/11/2026):** os registros da aba `1S2024 ATENDIMENTO ADMINISTRATI` não deveriam estar no sistema. Página, menu, gráficos, modelo e dados foram apagados.
   - Não voltar a importar essa aba. Uma cópia antiga do banco só pode ser restaurada rodando o `migrate` em seguida, que apaga o histórico de novo.
-- **Banco local já migrado para multiunidade (01/12/2026).** A `main` não grava nele. Para voltar à `main`, **ainda na branch**: `python manage.py migrate unidades zero` (testado; só funciona com uma única unidade com dados), ou restaurar uma cópia anterior.
+- **Banco local e VPS já estão no formato multiunidade** (01/12/2026). Para desfazer no banco local: `python manage.py migrate unidades zero` (testado; só funciona com uma única unidade com dados) ou restaurar uma cópia anterior.
 - **Planilhas:** toda planilha `.xlsx` na pasta tem dados reais e fica fora do git. Depois de importada na VPS, o arquivo é apagado de lá.
 
 ### 7.1 Produção (VPS, desde 26/11/2026)
@@ -258,9 +258,10 @@ Pontos do modelo de dados:
 - **Funnel:** `docker exec tailscale tailscale funnel --bg --https=10000 http://127.0.0.1:8031`.
   - O Tailscale roda no container `tailscale`, com rede do host.
   - Para ver a configuração: `docker exec tailscale tailscale funnel status`.
-- **Multiunidade:** a VPS continua na `main`, sem unidades. **Não juntar a branch `multi-unidade` nem publicá-la sem a aprovação do usuário.**
+- **Multiunidade no ar (01/12/2026):** uma unidade, *CRAS Morumbi*, com todos os dados. As 3 contas existentes são de administrador (sem unidade e sem cargo): quando houver outras unidades, a equipe de cada uma precisa de conta comum, com unidade e cargo.
+- **Voltar atrás na multiunidade:** restaurar `dados/backup-antes-multiunidade-20261201.sqlite3` e usar o commit `67c36a8`.
 - **Atualizar:** `cd /DATA/AppData/Cras-django && git pull && sudo docker compose -f compose.prod.yaml up -d --build`.
-- **Versão no ar (27/11/2026):** commit `67c36a8`, sem o histórico administrativo (migrações `administrativo/0002` e `0003`). Cópias manuais do banco ficam em `dados/` (`backup-antes-*.sqlite3`); o histórico também foi retirado delas.
+- **Versão no ar (01/12/2026):** commit `9cd365f`, com várias unidades (migrações `unidades/0001` e `0002`, mais a unidade nos apps). Cópias manuais do banco ficam em `dados/` (`backup-antes-*.sqlite3`); o histórico administrativo também foi retirado delas.
 - **Logs:** `sudo docker logs -f cras-app`.
 - **Verificar de fora sem SSH:** `nslookup servidor-test.taile3dafe.ts.net 1.1.1.1` e `curl --resolve servidor-test.taile3dafe.ts.net:10000:<IP público do relay> https://servidor-test.taile3dafe.ts.net:10000/login/`.
 
@@ -289,7 +290,7 @@ Pontos do modelo de dados:
 
 ## 9. Testes
 
-`.venv/Scripts/python manage.py test` → **132 testes, 131 passando** (01/12/2026, branch `multi-unidade`).
+`.venv/Scripts/python manage.py test` → **132 testes, 131 passando** (01/12/2026).
 
 A falha é `test_sao_duas_filas_administrativa_e_psicossocial`: o commit `c1c2cae` (24/11) tirou do Painel os cards das duas filas, e o teste ainda os procura. Falta o usuário decidir entre ajustar o teste e devolver as filas ao Painel (seção 12).
 
@@ -352,11 +353,12 @@ A lista de atendimentos ainda não tem testes. Toda mudança de regra deve vir c
 | 27/11/2026 | O usuário mandou publicar o que estava só no localhost: motivos novos, rótulo da triagem, menu *Gestão* e os quatro formulários. Os "só no localhost" acima são anteriores a esta publicação. |
 | 27/11/2026 | **Histórico administrativo removido** do sistema, do localhost e da produção, com os gráficos do Painel que o usavam: os dados vieram da planilha no início do desenvolvimento e não deveriam ter subido. Escolhas do agente: apagar também o modelo e a importação, compactar o banco e tirar o histórico das cópias de segurança. |
 | 01/12/2026 | O sistema vai atender **várias unidades de CRAS**, com cada conta vinculada à sua unidade e ao seu cargo. Os dados em produção são do **CRAS Morumbi**. Fazer e validar no localhost antes de atualizar a VPS (isso suspende, para esta mudança, a publicação automática). Por enquanto, só o planejamento. |
-| 01/12/2026 | O usuário aprovou as recomendações do plano: **uma unidade por conta**, **só o administrador do sistema cria contas e unidades**, painel geral **depois** e **isolamento total**. Etapas 1 a 5 feitas na branch `multi-unidade`. Escolhas do agente: bloqueio da troca de unidade em outra aba, `/admin/` só para o administrador, `--unidade` obrigatório na importação e sufixo nos usuários de demonstração. |
+| 01/12/2026 | O usuário aprovou as recomendações do plano: **uma unidade por conta**, **só o administrador do sistema cria contas e unidades**, painel geral **depois** e **isolamento total**. Escolhas do agente: bloqueio da troca de unidade em outra aba, `/admin/` só para o administrador, `--unidade` obrigatório na importação e sufixo nos usuários de demonstração. |
+| 01/12/2026 | O usuário mandou publicar a multiunidade na VPS e, em seguida, fazer a **cópia de segurança automática** e o **limite de tentativas de senha**. Publicado no mesmo dia (commit `9cd365f`), com cópia do banco antes: tudo ficou no CRAS Morumbi. |
 
 ## 12. Pendências (próximos passos)
 
-0. **Multiunidade:** etapas 1 a 5 prontas na branch `multi-unidade` ([PLANO_MULTIUNIDADE.md](PLANO_MULTIUNIDADE.md)). Falta o usuário validar no localhost e aprovar a **publicação** (etapa 6: cópia do banco, merge na `main`, deploy e conferência). Sugestões para a mesma etapa: backup automático (item 3) e limite de tentativas de senha no login.
+0. **Cópia de segurança automática da VPS e limite de tentativas de senha no login** (pedidos de 01/12/2026, são os próximos).
 1. **Permissões por cargo:** aguarda a resposta do usuário. Hoje, a sugestão do agente é:
    - Psicólogo(a) e Assistente Social continuam atendendo a fila administrativa.
    - O Administrativo continua vendo os nomes da fila psicossocial.
@@ -365,7 +367,7 @@ A lista de atendimentos ainda não tem testes. Toda mudança de regra deve vir c
 2. **Teste das filas no Painel:** ajustar o teste ou devolver as filas ao Painel (seção 9).
 2.1. **DSF, Certidões, Isenção DMAE e PRÓ-PÃO:** faltam o **deferimento** (quem pode deferir ainda não foi decidido) e os **PDFs** das fichas (os logos ficam para mais adiante, segundo o usuário). Falta confirmar se o Administrativo pode ver a lista do DSF, quem faz Certidões, Isenção DMAE e PRÓ-PÃO, quem escreve o parecer social (DMAE) e quem preenche a análise do sistema (PRÓ-PÃO).
 2.2. **TAP 2026:** a planilha importada não tinha nenhum valor diário, só a linha TOTAL zerada.
-3. **Backup do banco da VPS:** ainda não existe rotina. O Naicas tem uma (`backups/`, `instalar_auto_update.sh`), que pode servir de modelo.
+3. **Backup do banco da VPS:** ainda não existe rotina (é o próximo pedido do usuário, item 0). O Naicas tem uma (`backups/`, `instalar_auto_update.sh`), que pode servir de modelo.
 4. **Paginação em `/atendimentos/`** (B6): com 675 registros a página tem 61 mil px e leva 1,6 s.
 5. **Controle diário com dia cheio** (B12): a tabela estoura o card e o CPF e os nomes quebram em várias linhas.
 6. **Registro inválido C1:** um `RegistroAtendimento` de importação com nome vazio. Decidir se apaga.

@@ -29,7 +29,7 @@ O núcleo é o fluxo **triagem → fila → atendimento**:
 | 2026 TAP MENSAL | `tap` | `TapDiario` | Grade mensal editável |
 | 1S2024 ATENDIMENTO ADMINISTRATI | — | — | Removida do sistema em 27/11/2026 (não deveria ter sido importada) |
 | *(nova)* | `usuarios` | `Usuario` | Usuário customizado com `unidade` e `cargo` |
-| *(nova)* | `unidades` | `Unidade` | Unidades de CRAS (desde 01/12/2026, branch `multi-unidade`). Todos os modelos de registro acima têm a FK `unidade`; regras na seção 4.0 do CLAUDE.md |
+| *(nova)* | `unidades` | `Unidade` | Unidades de CRAS (desde 01/12/2026). Todos os modelos de registro acima têm a FK `unidade`; regras na seção 4.0 do CLAUDE.md |
 
 ---
 
@@ -342,7 +342,7 @@ Comando: [triagem/management/commands/importar_planilha.py](triagem/management/c
 | CERTIDÕES | `Certidao` | Desde 26/11/2026; detalhes na seção 8 do CLAUDE.md |
 | DSF CONCLUÍDO | `Dsf` | Desde 26/11/2026; idem |
 
-**Unidade:** desde 01/12/2026 (branch `multi-unidade`), `--unidade "Nome"` é obrigatório.
+**Unidade:** desde 01/12/2026, `--unidade "Nome"` é obrigatório.
 
 **Trava:** se a unidade já tiver triagens, atendimentos, certidões ou DSF, o comando **se recusa a rodar**, porque poderia duplicar os dados. Para forçar mesmo assim: `python manage.py importar_planilha --unidade "Nome" --forcar`.
 
@@ -405,7 +405,7 @@ A seção *Histórico administrativo* (5 gráficos) foi removida em 27/11/2026.
 
 > Em 23/11/2026 o banco recebeu a demonstração do `demo_triagens`: cerca de 950 triagens e 670 registros de atendimento fictícios, além dos números acima. Para voltar ao estado real: `python manage.py demo_triagens --remover`.
 
-Testes: `python manage.py test` → **132 testes, 131 passando** em 01/12/2026 na branch `multi-unidade` (a falha é a das filas no Painel; ver CLAUDE.md). Ficam no `tests.py` de cada app, mais [unidades/tests_isolamento.py](unidades/tests_isolamento.py).
+Testes: `python manage.py test` → **132 testes, 131 passando** em 01/12/2026 (a falha é a das filas no Painel; ver CLAUDE.md). Ficam no `tests.py` de cada app, mais [unidades/tests_isolamento.py](unidades/tests_isolamento.py).
 
 > Desde 01/12/2026 o banco local está migrado para multiunidade: todos os registros são do *CRAS Morumbi*.
 

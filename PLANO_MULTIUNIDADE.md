@@ -1,6 +1,6 @@
 # Plano: várias unidades de CRAS (multiunidade)
 
-> **Situação (01/12/2026): etapas 1 a 5 prontas na branch `multi-unidade`, aguardando validação no localhost.** A VPS não mudou. As recomendações da seção 8 foram aprovadas.
+> **Situação (01/12/2026): publicado na VPS (commit `9cd365f`).** Todos os dados estão no CRAS Morumbi. As recomendações da seção 8 foram aprovadas.
 
 ## 1. Objetivo
 
@@ -75,7 +75,7 @@ O maior risco é uma consulta esquecida mostrar dados de outra unidade. Para evi
 
 ## 7. Etapas
 
-O trabalho fica numa branch separada (`multi-unidade`), para a versão publicada continuar recebendo correções. **Só vai para a VPS completo:** separação pela metade expõe dados.
+O trabalho foi feito numa branch separada (`multi-unidade`), para a versão publicada continuar recebendo correções; já foi juntada à `main`. **Só vai para a VPS completo:** separação pela metade expõe dados.
 
 | Etapa | Entrega | Como validar no localhost |
 |---|---|---|
