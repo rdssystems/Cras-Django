@@ -151,6 +151,14 @@ class MigracaoDosDadosTests(TransactionTestCase):
         ('atendimentos', '0006_unidade'), ('certidoes', '0005_unidade'), ('dsf', '0006_unidade'),
         ('dmae', '0002_unidade'), ('propao', '0002_unidade'), ('tap', '0002_unidade'),
     ]
+    # Estados logo depois da migração dos dados (a tabela do TAP digitado foi apagada mais tarde, em tap/0004).
+    DEPOIS = [
+        ('unidades', '0002_dados_no_cras_morumbi'), ('usuarios', '0003_unidade'),
+        ('triagem', '0006_unidade_obrigatoria'), ('atendimentos', '0007_unidade_obrigatoria'),
+        ('certidoes', '0006_unidade_obrigatoria'), ('dsf', '0007_unidade_obrigatoria'),
+        ('dmae', '0003_unidade_obrigatoria'), ('propao', '0003_unidade_obrigatoria'),
+        ('tap', '0003_unidade_obrigatoria'),
+    ]
     REGISTROS = [
         ('triagem', 'Atendimento', {'nome': 'A', 'numero': 1}),
         ('atendimentos', 'RegistroAtendimento', {'nome': 'A'}),
@@ -179,7 +187,7 @@ class MigracaoDosDadosTests(TransactionTestCase):
         for app, modelo, campos in self.REGISTROS:
             self.antes.get_model(app, modelo).objects.create(**campos)
 
-        depois = self.migrar()
+        depois = self.migrar(self.DEPOIS)
         morumbi = depois.get_model('unidades', 'Unidade').objects.get()
         self.assertEqual(morumbi.nome, 'CRAS Morumbi')
         for app, modelo, _ in self.REGISTROS:

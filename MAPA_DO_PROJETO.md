@@ -26,7 +26,7 @@ O núcleo é o fluxo **triagem → fila → atendimento**:
 | DSF CONCLUÍDO | `dsf` | `Dsf`, `MembroFamiliar` | Menu "DSF": ficha do Diagnóstico Sócio Familiar, com lista, criação e edição enquanto pendente |
 | *(documento Word)* | `dmae` | `IsencaoDmae`, `MembroDmae`, `EvolucaoDmae` | Menu "Isenção DMAE": Requerimento DMAE, com lista, criação e edição enquanto pendente |
 | *(documento Word)* | `propao` | `RequerimentoProPao`, `PessoaProPao`, `ProcedimentoProPao` | Menu "PRÓ-PÃO": requerimento, com lista, criação e edição enquanto pendente |
-| 2026 TAP MENSAL | `tap` | `TapDiario` (obsoleto) | Desde 02/12/2026 o TAP é **calculado** das triagens; a tabela digitada ficou sem tela |
+| 2026 TAP MENSAL | `tap` | — | Desde 02/12/2026 o TAP é **calculado** das triagens; a tabela digitada (`TapDiario`) foi apagada |
 | 1S2024 ATENDIMENTO ADMINISTRATI | — | — | Removida do sistema em 27/11/2026 (não deveria ter sido importada) |
 | *(nova)* | `usuarios` | `Usuario` | Usuário customizado com `unidade` e `cargo` |
 | *(nova)* | `unidades` | `Unidade` | Unidades de CRAS (desde 01/12/2026). Todos os modelos de registro acima têm a FK `unidade`; regras na seção 4.0 do CLAUDE.md |
@@ -89,7 +89,7 @@ Gestao Cras Django/
 ├── dsf/                               # Dsf
 ├── dmae/                              # IsencaoDmae (Requerimento DMAE)
 ├── propao/                            # RequerimentoProPao
-├── tap/                               # TAP mensal calculado (TapDiario obsoleto)
+├── tap/                               # TAP mensal calculado (sem modelo)
 ├── administrativo/                    # desativado: só as migrações que apagam o antigo histórico
 ├── templates/                         # todos os templates (base.html + 1 pasta por app)
 └── stitch_sistema_de_atendimento_cras/
@@ -207,18 +207,13 @@ erDiagram
         date data
         text procedimento
     }
-    TapDiario {
-        date data "obsoleto, sem tela"
-        int tap_diario
-    }
 ```
 
 Pontos importantes:
 
-- **Unidade (01/12/2026):** `Unidade` 1—N com `Usuario` (opcional só para administrador) e com `Atendimento`, `RegistroAtendimento`, `Certidao`, `Dsf`, `IsencaoDmae`, `RequerimentoProPao` e `TapDiario` (obrigatória, `PROTECT`). Senha da fila única por (`unidade`, `data`, `numero`) e TAP por (`unidade`, `data`). Essas relações não estão desenhadas no diagrama.
+- **Unidade (01/12/2026):** `Unidade` 1—N com `Usuario` (opcional só para administrador) e com `Atendimento`, `RegistroAtendimento`, `Certidao`, `Dsf`, `IsencaoDmae`, `RequerimentoProPao` (obrigatória, `PROTECT`). Senha da fila única por (`unidade`, `data`, `numero`). Essas relações não estão desenhadas no diagrama.
 - **Todos os FKs para `Usuario` usam `SET_NULL`**: apagar um servidor não apaga histórico.
 - **Não existe entidade "Cidadão/Pessoa".** Nome e CPF são repetidos em `Atendimento`, `RegistroAtendimento` e nas fichas, sem ligação entre eles. Também não há validação nem normalização de CPF.
-- `TapDiario` não tem nenhum vínculo com usuário.
 - `servidor2` nunca é preenchido por nenhuma tela, só pelo `/admin/`.
 
 ---
@@ -395,7 +390,6 @@ A seção *Histórico administrativo* (5 gráficos) foi removida em 27/11/2026.
 
 | Tabela | Registros |
 |---|---|
-| `TapDiario` (obsoleto) | 30 |
 | `Atendimento` | 2 (ambos em 10/11/2026) |
 | `RegistroAtendimento` | 1 (09/11/2026; lixo de importação com nome vazio, ver C1) |
 | `Certidao` | 0 |
@@ -408,7 +402,7 @@ A seção *Histórico administrativo* (5 gráficos) foi removida em 27/11/2026.
 
 > Em 23/11/2026 o banco recebeu a demonstração do `demo_triagens`: cerca de 950 triagens e 670 registros de atendimento fictícios, além dos números acima. Para voltar ao estado real: `python manage.py demo_triagens --remover`.
 
-Testes: `python manage.py test` → **157 testes, 156 passando** em 02/12/2026 (a falha é a das filas no Painel; ver CLAUDE.md). Ficam no `tests.py` de cada app, mais [unidades/tests_isolamento.py](unidades/tests_isolamento.py).
+Testes: `python manage.py test` → **156 testes, 155 passando** em 02/12/2026 (a falha é a das filas no Painel; ver CLAUDE.md). Ficam no `tests.py` de cada app, mais [unidades/tests_isolamento.py](unidades/tests_isolamento.py).
 
 > Desde 01/12/2026 o banco local está migrado para multiunidade: todos os registros são do *CRAS Morumbi*.
 

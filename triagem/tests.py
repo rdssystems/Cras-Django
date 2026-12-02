@@ -16,7 +16,6 @@ from django.utils import timezone
 from atendimentos.models import RegistroAtendimento
 from certidoes.models import Certidao
 from dsf.models import Dsf
-from tap.models import TapDiario
 from usuarios.models import Usuario
 from unidades.testing import unidade_de_teste
 
@@ -300,7 +299,6 @@ class ImportarPlanilhaTests(TestCase):
         self.assertEqual(registro.nome, 'BRUNO')
         self.assertEqual(registro.hora_entrada, time(8, 15))
 
-        self.assertFalse(TapDiario.objects.exists())  # o TAP é calculado: a aba da planilha não é mais lida
 
     def test_aba_do_historico_administrativo_nao_e_importada(self):
         saida = StringIO()

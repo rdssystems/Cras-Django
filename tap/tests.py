@@ -8,8 +8,6 @@ from triagem.models import Atendimento
 from unidades.testing import unidade_de_teste
 from usuarios.models import Usuario
 
-from .models import TapDiario
-
 S = Atendimento.Status
 DIA = date(2026, 3, 10)
 
@@ -67,12 +65,6 @@ class TapMensalTests(TestCase):
         self.assertNotContains(resp, 'name="tap_')
         self.assertNotContains(resp, 'Salvar')
         self.assertEqual(self.client.post(reverse('tap:mensal'), {'tap_1': '99'}).status_code, 405)
-
-    def test_valores_manuais_antigos_nao_contam(self):
-        TapDiario.objects.create(unidade=self.unidade, data=DIA, tap_diario=999)
-        resp = self.abrir()
-        self.assertEqual(resp.context['total'], 0)
-        self.assertNotContains(resp, '999')
 
     def test_so_conta_a_unidade_atual(self):
         outra = unidade_de_teste('CRAS Outro')
