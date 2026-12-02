@@ -266,7 +266,7 @@ Pontos do modelo de dados:
 - **Multiunidade no ar (01/12/2026):** uma unidade, *CRAS Morumbi*, com todos os dados. As 3 contas existentes são de administrador (sem unidade e sem cargo): quando houver outras unidades, a equipe de cada uma precisa de conta comum, com unidade e cargo.
 - **Voltar atrás na multiunidade:** restaurar `dados/backup-antes-multiunidade-20261201.sqlite3` e usar o commit `67c36a8`.
 - **Atualizar:** `cd /DATA/AppData/Cras-django && git pull && sudo docker compose -f compose.prod.yaml up -d --build`.
-- **Versão no ar (01/12/2026):** commit `9cd365f`, com várias unidades (migrações `unidades/0001` e `0002`, mais a unidade nos apps). Cópias manuais do banco ficam em `dados/` (`backup-antes-*.sqlite3`); o histórico administrativo também foi retirado delas.
+- **Versão no ar (02/12/2026):** commit `ec2b4fc`, com as filas, o Controle e o Painel se atualizando sozinhos e a lista de Atendimentos paginada (sem migrações novas). A multiunidade entrou em 01/12/2026 (commit `9cd365f`, migrações `unidades/0001` e `0002`). Cópias manuais do banco ficam em `dados/` (`backup-antes-*.sqlite3`); o histórico administrativo também foi retirado delas.
 - **Logs:** `sudo docker logs -f cras-app`.
 - **Verificar de fora sem SSH:** `nslookup servidor-test.taile3dafe.ts.net 1.1.1.1` e `curl --resolve servidor-test.taile3dafe.ts.net:10000:<IP público do relay> https://servidor-test.taile3dafe.ts.net:10000/login/`.
 
