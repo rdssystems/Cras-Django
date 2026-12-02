@@ -113,7 +113,12 @@ Pontos do modelo de dados:
 - **Ordem de chamada:** **80+** → **demais prioritários** (60+, PcD, Autista, Gestante/colo, Libras) → **geral**. Empate pela senha, ou seja, pela ordem de chegada.
 - **Painel (`/`):** mostra as duas filas com os 5 próximos (`ITENS_POR_FILA_NO_PAINEL`).
 - **Tela Filas (`/triagem/filas/`):** mostra a lista completa de cada fila, com o botão *Atender*.
-- **Atualização:** não há atualização automática; as filas só mudam com F5.
+- **Atualização automática (02/12/2026):** Filas (a cada 5 s), Controle diário de hoje (10 s) e os indicadores do Painel (15 s) se atualizam sozinhos.
+  - O servidor responde `{versao}` se nada mudou ou `{versao, html}` se mudou (`cras/atualizacao.py`: `versao_de` e `resposta_atualizavel`); as rotas são `triagem:filas_atualizar`, `triagem:controle_atualizar` e `indicadores`.
+  - No navegador, `cras/js/atualizar.js` lê `data-atualizar` (endereço), `data-versao`, `data-unidade` e `data-intervalo`. Mostra "Atualizado às HH:MM:SS" (`data-atualizado`).
+  - Não troca o HTML com um modal aberto (ninguém perde o que digitou); aba em segundo plano não consulta; 3 falhas seguidas espaçam as tentativas (até 60 s); sessão encerrada ou acesso negado para de consultar; unidade diferente da página (administrador trocou em outra aba) recarrega.
+  - Os modais usam um ouvinte único no documento (`base.html`), para valerem depois que a lista é redesenhada; `window.marcarFormularios()` refaz o campo `unidade_da_pagina`.
+  - É polling com resposta mínima, e não WebSocket, porque o gunicorn usa processos síncronos. Para atualizar outra tela: parte da página em um `_parcial.html`, rota que usa `resposta_atualizavel`, `data-atualizar` no contêiner e a rota classificada em `unidades/tests_isolamento.py`.
 
 ### 4.3 Atender (`/triagem/atender/<pk>/`, POST)
 - **Sem atendimento duplo:** `UPDATE ... WHERE status = <status lido>` dentro de `transaction.atomic`. Duplo clique, F5 ou dois servidores ao mesmo tempo não geram atendimento duplicado.
@@ -290,13 +295,13 @@ Pontos do modelo de dados:
 
 ## 9. Testes
 
-`.venv/Scripts/python manage.py test` → **132 testes, 131 passando** (01/12/2026).
+`.venv/Scripts/python manage.py test` → **149 testes, 148 passando** (02/12/2026).
 
 A falha é `test_sao_duas_filas_administrativa_e_psicossocial`: o commit `c1c2cae` (24/11) tirou do Painel os cards das duas filas, e o teste ainda os procura. Falta o usuário decidir entre ajustar o teste e devolver as filas ao Painel (seção 12).
 
 | Arquivo | O que cobre |
 |---|---|
-| [triagem/tests.py](triagem/tests.py) | Filas, ordem de chamada, atender (corrida entre servidores), numeração, importador, triagem com fila + prioridade, motivos múltiplos e demonstração |
+| [triagem/tests.py](triagem/tests.py) | Atualização automática das telas, filas, ordem de chamada, atender (corrida entre servidores), numeração, importador, triagem com fila + prioridade, motivos múltiplos e demonstração |
 | [cras/tests.py](cras/tests.py) | Gráficos do Painel e `static_v` |
 | [usuarios/tests.py](usuarios/tests.py) | Contas e cargos |
 | [dsf/tests.py](dsf/tests.py) | Ficha do DSF (criar, editar, pendente, valores, composição familiar, permissão) e menu Gestão |
@@ -304,12 +309,13 @@ A falha é `test_sao_duas_filas_administrativa_e_psicossocial`: o commit `c1c2ca
 | [dmae/tests.py](dmae/tests.py) | Requerimento DMAE: criar, editar, consumo médio, mês/ano, evolução e deferido sem edição |
 | [propao/tests.py](propao/tests.py) | Requerimento do PRÓ-PÃO: criar, editar, CEP, 2º imóvel, procedimentos e deferido sem edição |
 | [tap/tests.py](tap/tests.py) | TAP |
+| [atendimentos/tests.py](atendimentos/tests.py) | Lista de atendimentos: um dia por vez, paginação e o que só o administrador vê |
 | [unidades/tests.py](unidades/tests.py) | Acesso por unidade, seletor do administrador, cadastro, contas e a migração dos dados antigos |
 | [unidades/tests_isolamento.py](unidades/tests_isolamento.py) | Duas unidades em **todas as rotas**: nada de uma aparece nem muda pela outra |
 
 Nos testes, use `unidade_de_teste()` ([unidades/testing.py](unidades/testing.py)) em contas e registros.
 
-A lista de atendimentos ainda não tem testes. Toda mudança de regra deve vir com teste.
+Toda mudança de regra deve vir com teste.
 
 ## 10. Ambiente (Windows) — gotchas
 
@@ -355,6 +361,7 @@ A lista de atendimentos ainda não tem testes. Toda mudança de regra deve vir c
 | 01/12/2026 | O sistema vai atender **várias unidades de CRAS**, com cada conta vinculada à sua unidade e ao seu cargo. Os dados em produção são do **CRAS Morumbi**. Fazer e validar no localhost antes de atualizar a VPS (isso suspende, para esta mudança, a publicação automática). Por enquanto, só o planejamento. |
 | 01/12/2026 | O usuário aprovou as recomendações do plano: **uma unidade por conta**, **só o administrador do sistema cria contas e unidades**, painel geral **depois** e **isolamento total**. Escolhas do agente: bloqueio da troca de unidade em outra aba, `/admin/` só para o administrador, `--unidade` obrigatório na importação e sufixo nos usuários de demonstração. |
 | 01/12/2026 | O usuário mandou publicar a multiunidade na VPS e, em seguida, fazer a **cópia de segurança automática** e o **limite de tentativas de senha**. Publicado no mesmo dia (commit `9cd365f`), com cópia do banco antes: tudo ficou no CRAS Morumbi. |
+| 02/12/2026 | O usuário pediu a **atualização automática das filas de cada unidade** (a cada poucos segundos) e a melhoria da lista de Atendimentos: **mostrar pouco e deixar as listas grandes só para o administrador**. Feito: Filas, Controle de hoje e indicadores do Painel se atualizam sozinhos; Atendimentos mostra um dia por vez, 25 por página, e só o administrador vê todas as datas (50 por página). Os intervalos (5, 10 e 15 s) e o limite de um dia para os demais foram escolha do agente. Cópia de segurança automática e limite de tentativas de senha ficam para depois. |
 
 ## 12. Pendências (próximos passos)
 
@@ -368,11 +375,9 @@ A lista de atendimentos ainda não tem testes. Toda mudança de regra deve vir c
 2.1. **DSF, Certidões, Isenção DMAE e PRÓ-PÃO:** faltam o **deferimento** (quem pode deferir ainda não foi decidido) e os **PDFs** das fichas (os logos ficam para mais adiante, segundo o usuário). Falta confirmar se o Administrativo pode ver a lista do DSF, quem faz Certidões, Isenção DMAE e PRÓ-PÃO, quem escreve o parecer social (DMAE) e quem preenche a análise do sistema (PRÓ-PÃO).
 2.2. **TAP 2026:** a planilha importada não tinha nenhum valor diário, só a linha TOTAL zerada.
 3. **Backup do banco da VPS:** ainda não existe rotina (é o próximo pedido do usuário, item 0). O Naicas tem uma (`backups/`, `instalar_auto_update.sh`), que pode servir de modelo.
-4. **Paginação em `/atendimentos/`** (B6): com 675 registros a página tem 61 mil px e leva 1,6 s.
-5. **Controle diário com dia cheio** (B12): a tabela estoura o card e o CPF e os nomes quebram em várias linhas.
-6. **Registro inválido C1:** um `RegistroAtendimento` de importação com nome vazio. Decidir se apaga.
-7. **Indicador "Atendidos"** (B9): decidir se conta os resolvidos na triagem.
-8. **Atualização automática das filas** (B7), por exemplo recarregar a cada 30 s.
+4. **Controle diário com dia cheio** (B12): a tabela estoura o card e o CPF e os nomes quebram em várias linhas.
+5. **Registro inválido C1:** um `RegistroAtendimento` de importação com nome vazio. Decidir se apaga.
+6. **Indicador "Atendidos"** (B9): decidir se conta os resolvidos na triagem.
 
 A configuração de produção (B2) foi feita em 26/11/2026: settings por ambiente, gunicorn, whitenoise e `compose.prod.yaml`.
 

@@ -402,6 +402,98 @@ class ImportarPlanilhaTests(TestCase):
         self.assertEqual(Certidao.objects.count(), 0)
 
 
+class AtualizacaoDasFilasTests(TestCase):
+    """As telas Filas, Painel e Controle se atualizam sozinhas: o servidor só manda HTML se algo mudou."""
+
+    def setUp(self):
+        self.unidade = unidade_de_teste()
+        self.tec = criar_usuario('tec')
+        self.client.force_login(self.tec)
+        self.url = reverse('triagem:filas_atualizar')
+
+    def consultar(self, url=None, **parametros):
+        parametros.setdefault('unidade', self.unidade.pk)
+        resp = self.client.get(url or self.url, parametros)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp['Cache-Control'], 'no-store')
+        return resp.json()
+
+    def test_pagina_entrega_o_endereco_a_versao_e_a_unidade(self):
+        Atendimento.objects.create(unidade=self.unidade, nome='Maria')
+        resp = self.client.get(reverse('triagem:filas'))
+        self.assertContains(resp, f'data-atualizar="{self.url}"')
+        self.assertContains(resp, f'data-versao="{resp.context["versao"]}"')
+        self.assertContains(resp, f'data-unidade="{self.unidade.pk}"')
+        self.assertContains(resp, 'cras/js/atualizar.js')
+        self.assertEqual(self.consultar()['versao'], resp.context['versao'])
+
+    def test_sem_mudanca_nao_manda_html(self):
+        Atendimento.objects.create(unidade=self.unidade, nome='Maria')
+        primeira = self.consultar()
+        self.assertIn('Maria', primeira['html'])
+        igual = self.consultar(versao=primeira['versao'])
+        self.assertEqual(igual, {'versao': primeira['versao']})
+
+    def test_quem_chega_e_quem_sai_da_fila_mudam_a_versao(self):
+        maria = Atendimento.objects.create(unidade=self.unidade, nome='Maria')
+        antes = self.consultar()
+        Atendimento.objects.create(unidade=self.unidade, nome='João', status=S.AGUARDANDO_80)
+        com_joao = self.consultar(versao=antes['versao'])
+        self.assertNotEqual(com_joao['versao'], antes['versao'])
+        self.assertLess(com_joao['html'].index('João'), com_joao['html'].index('Maria'))  # 80+ vai na frente
+
+        self.client.post(reverse('triagem:atender', args=[maria.pk]), {'tipo_atendimento': 'OUTRO'})
+        sem_maria = self.consultar(versao=com_joao['versao'])
+        self.assertNotIn('Maria', sem_maria['html'])
+        self.assertNotEqual(sem_maria['versao'], com_joao['versao'])
+
+    def test_unidade_diferente_da_da_pagina_manda_recarregar(self):
+        self.assertEqual(self.consultar(unidade=self.unidade.pk + 1), {'recarregar': True})
+        self.assertEqual(self.client.get(self.url).json(), {'recarregar': True})  # sem informar a unidade
+
+    def test_exige_login(self):
+        self.client.logout()
+        for nome in ('triagem:filas_atualizar', 'triagem:controle_atualizar', 'indicadores'):
+            self.assertEqual(self.client.get(reverse(nome)).status_code, 302)
+
+    def test_botao_atender_so_aparece_para_quem_pode(self):
+        Atendimento.objects.create(unidade=self.unidade, nome='Psi', status=S.AGUARDANDO_PSICO)
+        self.assertNotIn('modal-atender', self.consultar()['html'])  # o Administrativo não atende a psicossocial
+        self.client.force_login(criar_usuario('psi', cargo=Usuario.Cargo.PSICOLOGO))
+        self.assertIn('modal-atender', self.consultar()['html'])
+
+    def test_controle_so_atualiza_sozinho_no_dia_de_hoje(self):
+        hoje = timezone.localdate()
+        Atendimento.objects.create(unidade=self.unidade, nome='Maria')
+        pagina = self.client.get(reverse('triagem:controle'))
+        self.assertContains(pagina, 'data-atualizar="')
+        self.assertContains(pagina, f'?data={hoje:%Y-%m-%d}')
+        antigo = self.client.get(reverse('triagem:controle'), {'data': '2026-01-05'})
+        self.assertNotContains(antigo, 'data-atualizar')
+
+    def test_controle_muda_a_versao_quando_a_pessoa_e_atendida(self):
+        maria = Atendimento.objects.create(unidade=self.unidade, nome='Maria')
+        url = reverse('triagem:controle_atualizar')
+        antes = self.consultar(url, data=f'{timezone.localdate():%Y-%m-%d}')
+        self.assertIn('Maria', antes['html'])
+        self.client.post(reverse('triagem:atender', args=[maria.pk]), {'tipo_atendimento': 'OUTRO'})
+        depois = self.consultar(url, data=f'{timezone.localdate():%Y-%m-%d}', versao=antes['versao'])
+        self.assertNotEqual(depois['versao'], antes['versao'])
+        self.assertIn('ATENDIDO', depois['html'])
+
+    def test_indicadores_do_painel(self):
+        Atendimento.objects.create(unidade=self.unidade, nome='Maria')
+        url = reverse('indicadores')
+        antes = self.consultar(url)
+        self.assertIn('Aguardando atendimento', antes['html'])
+        Atendimento.objects.create(unidade=self.unidade, nome='João')
+        depois = self.consultar(url, versao=antes['versao'])
+        self.assertNotEqual(depois['versao'], antes['versao'])
+        painel = self.client.get(reverse('inicio'))
+        self.assertContains(painel, f'data-atualizar="{url}"')
+        self.assertContains(painel, 'id="indicadores"')
+
+
 class DemoTriagensTests(TestCase):
     def demo(self, *args, **opcoes):
         call_command('demo_triagens', *args, stdout=StringIO(), **opcoes)

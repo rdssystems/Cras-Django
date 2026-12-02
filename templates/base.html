@@ -192,32 +192,38 @@ if (menuBotao) {
         }
     });
 }
-{% if user.is_superuser and request.unidade %}
 // Guarda em cada formulário a unidade em que a página foi aberta (ver unidades/middleware.py).
-document.querySelectorAll('main form[method="post"]').forEach(function (form) {
-    var campo = document.createElement('input');
-    campo.type = 'hidden';
-    campo.name = 'unidade_da_pagina';
-    campo.value = '{{ request.unidade.pk }}';
-    form.appendChild(campo);
-});
+// Também é chamada pelo atualizar.js depois de redesenhar uma parte da página.
+window.marcarFormularios = function (raiz) {
+{% if user.is_superuser and request.unidade %}
+    (raiz || document).querySelectorAll('main form[method="post"]').forEach(function (form) {
+        if (form.querySelector('input[name="unidade_da_pagina"]')) return;
+        var campo = document.createElement('input');
+        campo.type = 'hidden';
+        campo.name = 'unidade_da_pagina';
+        campo.value = '{{ request.unidade.pk }}';
+        form.appendChild(campo);
+    });
 {% endif %}
-document.querySelectorAll('[data-modal-abrir]').forEach(function (botao) {
-    botao.addEventListener('click', function () {
-        var alvo = document.querySelector(botao.getAttribute('data-modal-abrir'));
+};
+window.marcarFormularios(document);
+// Modais: um só ouvinte no documento, para continuarem funcionando quando a lista é redesenhada.
+document.addEventListener('click', function (evento) {
+    var abrir = evento.target.closest('[data-modal-abrir]');
+    if (abrir) {
+        var alvo = document.querySelector(abrir.getAttribute('data-modal-abrir'));
         if (alvo) alvo.classList.add('mostrar');
-    });
-});
-document.querySelectorAll('[data-modal-fechar]').forEach(function (el) {
-    el.addEventListener('click', function () {
-        var modal = el.closest('.modal');
+        return;
+    }
+    var fechar = evento.target.closest('[data-modal-fechar]');
+    if (fechar) {
+        var modal = fechar.closest('.modal');
         if (modal) modal.classList.remove('mostrar');
-    });
-});
-document.querySelectorAll('.modal').forEach(function (modal) {
-    modal.addEventListener('click', function (evento) {
-        if (evento.target === modal) modal.classList.remove('mostrar');
-    });
+        return;
+    }
+    if (evento.target.classList && evento.target.classList.contains('modal')) {
+        evento.target.classList.remove('mostrar');
+    }
 });
 document.querySelectorAll('[data-toast]').forEach(function (toast) {
     var temporizador;

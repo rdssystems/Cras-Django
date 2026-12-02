@@ -1,21 +1,35 @@
+from datetime import date
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.shortcuts import redirect, render
+from django.core.paginator import Paginator
+from django.shortcuts import render
 from django.utils import timezone
 
 from .models import RegistroAtendimento
 
+POR_PAGINA = 25
+POR_PAGINA_ADMINISTRADOR = 50
+
 
 @login_required
 def lista(request):
-    registros = RegistroAtendimento.objects.da_unidade(request.unidade).select_related(
-        'responsavel', 'atendimento_origem'
-    )
-    data = request.GET.get('data')
-    if data:
-        from datetime import date
+    """Um dia por vez, 25 por página. Só o administrador do sistema vê todas as datas, 50 por página."""
+    administrador = request.user.is_superuser
+    todas = administrador and request.GET.get('todas') == '1'
+    dia = timezone.localdate()
+    if request.GET.get('data') and not todas:
         try:
-            registros = registros.filter(data=date.fromisoformat(data))
+            dia = date.fromisoformat(request.GET['data'])
         except ValueError:
             messages.error(request, 'Data inválida.')
-    return render(request, 'atendimentos/lista.html', {'registros': registros})
+    registros = RegistroAtendimento.objects.da_unidade(request.unidade).select_related('responsavel')
+    if not todas:
+        registros = registros.filter(data=dia)
+    page = Paginator(registros, POR_PAGINA_ADMINISTRADOR if administrador else POR_PAGINA)
+    parametros = request.GET.copy()
+    parametros.pop('page', None)
+    return render(request, 'atendimentos/lista.html', {
+        'page': page.get_page(request.GET.get('page')), 'dia': dia, 'todas': todas,
+        'pode_ver_todas': administrador, 'consulta': parametros.urlencode(),
+    })

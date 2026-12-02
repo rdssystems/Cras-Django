@@ -235,10 +235,13 @@ Todas as views usam `@login_required` e filtram pela unidade atual (`request.uni
 | `/admin/` | Django admin | — | Edição bruta de tudo |
 | `/usuarios/`, `nova/`, `<pk>/editar/`, `<pk>/senha/`, `<pk>/ativar/` | `usuarios.*` | `usuarios/lista.html`, `form.html`, `senha.html` | Contas de usuário, só para administrador (seção 6.4) |
 | `/triagem/registrar/` | `triagem.registrar` | `triagem/registrar.html` | Registra chegada: nome, CPF, **tipo de fila** (administrativa/psicossocial), **prioridade** e "resolvido na triagem" |
-| `/triagem/filas/` | `triagem.filas` | `triagem/filas.html` + `_modal_atender` | Duas listas em linhas (Administrativo e Psicossocial) já na ordem de chamada, com o botão *Atender* |
+| `/triagem/filas/` | `triagem.filas` | `triagem/filas.html`, `_filas.html` + `_modal_atender` | Duas listas em linhas (Administrativo e Psicossocial) já na ordem de chamada, com o botão *Atender*. Atualiza sozinha a cada 5 s |
+| `/triagem/filas/atualizar/` | `triagem.filas_atualizar` | `triagem/_filas.html` | JSON `{versao, html}` para a atualização automática da tela Filas |
 | `/triagem/atender/<pk>/` | `triagem.atender` | — (POST) | Marca como ATENDIDO e cria `RegistroAtendimento` |
-| `/triagem/controle/?data=` | `triagem.controle` | `triagem/controle.html` | Tabela do dia (equivale à aba CONTROLE DIÁRIO) |
-| `/atendimentos/?data=` | `atendimentos.lista` | `atendimentos/lista.html` | Lista de registros de atendimento |
+| `/triagem/controle/?data=` | `triagem.controle` | `triagem/controle.html`, `_controle.html` | Tabela do dia (equivale à aba CONTROLE DIÁRIO). Atualiza sozinho a cada 10 s quando a data é hoje |
+| `/triagem/controle/atualizar/?data=` | `triagem.controle_atualizar` | `triagem/_controle.html` | JSON da atualização automática do Controle |
+| `/indicadores/` | `cras.views.indicadores` | `_indicadores.html` | JSON da atualização automática (15 s) dos três indicadores do Painel |
+| `/atendimentos/?data=&page=` | `atendimentos.lista` | `atendimentos/lista.html` | Registros de atendimento de **um dia** (hoje por padrão), 25 por página. Só o administrador do sistema vê *Todas as datas* (`?todas=1`), 50 por página |
 | `/certidoes/`, `nova/`, `<pk>/editar/` | `certidoes.*` | `certidoes/lista.html`, `form.html` | Ficha completa (acompanhamento só na edição), sem exclusão; conta pendentes (sem `data_entrega`) |
 | `/dsf/`, `novo/`, `<pk>/editar/` | `dsf.lista`, `criar`, `editar` | `dsf/lista.html`, `form.html` | Lista com pendentes, deferidos e indeferidos; ficha completa; edição só de DSF pendente. Criar e editar: Assistente Social, Psicólogo(a) ou administrador |
 | `/isencao-dmae/`, `novo/`, `<pk>/editar/` | `dmae.lista`, `criar`, `editar` | `dmae/lista.html`, `form.html` | Lista com pendentes, deferidos e indeferidos; ficha completa; edição só de requerimento pendente. Qualquer usuário logado. O endereço antigo `/dsf/isencao-dmae/` redireciona para cá |
@@ -405,7 +408,7 @@ A seção *Histórico administrativo* (5 gráficos) foi removida em 27/11/2026.
 
 > Em 23/11/2026 o banco recebeu a demonstração do `demo_triagens`: cerca de 950 triagens e 670 registros de atendimento fictícios, além dos números acima. Para voltar ao estado real: `python manage.py demo_triagens --remover`.
 
-Testes: `python manage.py test` → **132 testes, 131 passando** em 01/12/2026 (a falha é a das filas no Painel; ver CLAUDE.md). Ficam no `tests.py` de cada app, mais [unidades/tests_isolamento.py](unidades/tests_isolamento.py).
+Testes: `python manage.py test` → **149 testes, 148 passando** em 02/12/2026 (a falha é a das filas no Painel; ver CLAUDE.md). Ficam no `tests.py` de cada app, mais [unidades/tests_isolamento.py](unidades/tests_isolamento.py).
 
 > Desde 01/12/2026 o banco local está migrado para multiunidade: todos os registros são do *CRAS Morumbi*.
 
@@ -445,9 +448,9 @@ Todos foram confirmados lendo o código e, quando possível, executando trechos 
 | B3 | **Testes** | ◐ Cobrem quase tudo, incluindo a separação entre unidades. A lista de atendimentos só é testada nessa separação. |
 | B4 ◐ | **Permissões** | Há regra para as filas e para a ficha do DSF (Assistente Social, Psicólogo(a) ou administrador). No resto, qualquer usuário logado edita certidões, Isenção DMAE (com o parecer social), PRÓ-PÃO (com a análise do sistema) e TAP. Não há trilha de auditoria. |
 | B5 ◐ | **Importador não idempotente** | Há uma trava que exige `--forcar` para reimportar, e desde 26/11/2026 a importação roda numa transação única (tudo ou nada). Mesmo assim, só o TAP usa `update_or_create`, e o resto duplica quando forçado. Também desde 26/11/2026 importa **Certidões** e **DSF**, com os nomes de servidor e técnico nos campos `*_legado` e o texto das colunas de data em `observacoes`. |
-| B6 | **Performance** | `/atendimentos/` lista **tudo**, sem paginação. Com a aba REGISTRO DE ATENDIMENTOS importada (~42 mil linhas), a página fica pesada. O filtro de data também não mantém o valor escolhido. A demonstração confirmou o problema: com 675 registros, a página tem 61 mil px de altura e leva 1,6 s para carregar. |
+| B6 ✅ | **Performance** | Resolvido em 02/12/2026: `/atendimentos/` mostra um dia por vez, com paginação (25 por página; o administrador pode ver todas as datas, 50 por página). |
 | B12 | **Controle diário com dia cheio** | Visto com a demonstração: a tabela fica mais larga que o card. A coluna "Servidor triagem" sai cortada (há rolagem lateral), o CPF quebra em duas linhas e os nomes em três. |
-| B7 | **Sem atualização automática** | Não há auto-refresh, polling nem websocket: as filas só mudam com F5. A pílula enganosa "Tempo real" foi removida da topbar em 17/11/2026. |
+| B7 ✅ | **Atualização automática** | Resolvido em 02/12/2026: Filas, Controle de hoje e indicadores do Painel se atualizam sozinhos (polling com resposta mínima; ver CLAUDE.md, seção 4.2). |
 | B8 ✅ | **Listas duplicadas** | Corrigido em 23/11/2026: o modal *Atender* monta tipos e motivos a partir de `RegistroAtendimento.Tipo.choices` e `RegistroAtendimento.MOTIVOS`. |
 | B9 | **Indicador "Atendidos"** | Não conta `ATENDIDO TRIAGEM / ORIENTAÇÃO`. Isso é decisão de negócio, mas hoje o % do Painel exclui quem foi resolvido na triagem. |
 | B10 | **Funcionalidades ausentes** | Deferimento e PDF do DSF, das certidões, da Isenção DMAE e do PRÓ-PÃO, exclusão em geral, `servidor2`, relatórios mensais e exportação. |
@@ -460,6 +463,5 @@ Todos foram confirmados lendo o código e, quando possível, executando trechos 
 1. **Definir permissões por cargo** (quem vê a fila psicossocial, quem registra qual tipo de atendimento, quem acessa Certidões/DSF/TAP). Ver B4.
 2. **Decidir sobre o registro inválido C1** (apagar ou manter).
 3. **Settings por ambiente** (`.env` com `SECRET_KEY` própria, já que a chave atual está pública) e `requirements.txt`.
-4. **Paginação** em `/atendimentos/` e refresh automático leve nas filas (por exemplo, recarregar a cada 30 s).
 5. **Importador:** recuperar as datas digitadas como número.
 6. Testes para a lista de atendimentos.

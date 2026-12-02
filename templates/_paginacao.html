@@ -1,0 +1,11 @@
+{% if page.paginator.num_pages > 1 %}
+<nav class="paginacao" aria-label="Páginas">
+    <span class="info">Página {{ page.number }} de {{ page.paginator.num_pages }}</span>
+    {% if page.has_previous %}
+    <a class="pagina-link" href="?{% if consulta %}{{ consulta }}&amp;{% endif %}page={{ page.previous_page_number }}">Anterior</a>
+    {% endif %}
+    {% if page.has_next %}
+    <a class="pagina-link" href="?{% if consulta %}{{ consulta }}&amp;{% endif %}page={{ page.next_page_number }}">Próxima</a>
+    {% endif %}
+</nav>
+{% endif %}

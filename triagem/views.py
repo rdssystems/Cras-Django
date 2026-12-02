@@ -4,9 +4,11 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
+from django.template.loader import render_to_string
 from django.utils import timezone
 
 from atendimentos.models import RegistroAtendimento
+from cras.atualizacao import resposta_atualizavel, versao_de
 
 from .forms import AtendimentoForm
 from .models import STATUS_FILA, Atendimento, TipoFila, listas_de_chamada, pode_atender
@@ -41,9 +43,7 @@ def registrar(request):
     return render(request, 'triagem/registrar.html', {'form': form})
 
 
-@login_required
-def filas(request):
-    hoje = timezone.localdate()
+def _contexto_das_filas(request, hoje):
     listas = listas_de_chamada(request.unidade, hoje)
     for lista in listas:
         # No "Atender", o tipo já vem marcado conforme a fila de onde a pessoa foi chamada.
@@ -53,11 +53,27 @@ def filas(request):
             item.pode = pode_atender(request.user, item.status)
             item.tipo_padrao = tipo_padrao
         lista['sem_permissao'] = bool(lista['itens']) and not any(i.pode for i in lista['itens'])
-    return render(request, 'triagem/filas.html', {
-        'listas': listas, 'hoje': hoje,
+    versao = versao_de(request.user.pk, [[(i.pk, i.status) for i in lista['itens']] for lista in listas])
+    return {
+        'listas': listas, 'versao': versao,
         'tipos_atendimento': RegistroAtendimento.Tipo.choices,
         'motivos': RegistroAtendimento.MOTIVOS,
-    })
+    }
+
+
+@login_required
+def filas(request):
+    hoje = timezone.localdate()
+    return render(request, 'triagem/filas.html', {**_contexto_das_filas(request, hoje), 'hoje': hoje})
+
+
+@login_required
+def filas_atualizar(request):
+    """Respondida a cada poucos segundos pela tela Filas (cras/static/cras/js/atualizar.js)."""
+    contexto = _contexto_das_filas(request, timezone.localdate())
+    return resposta_atualizavel(
+        request, contexto['versao'], lambda: render_to_string('triagem/_filas.html', contexto, request=request),
+    )
 
 
 @login_required
@@ -111,21 +127,43 @@ def atender(request, pk):
     return redirect('triagem:filas')
 
 
-@login_required
-def controle(request):
-    data = request.GET.get('data')
+def _dia_do_controle(request):
     try:
-        dia = date.fromisoformat(data) if data else timezone.localdate()
-    except ValueError:
-        dia = timezone.localdate()
-    atendimentos = Atendimento.objects.da_unidade(request.unidade).filter(data=dia)
-    total = atendimentos.count()
-    atendidos = atendimentos.filter(status=Atendimento.Status.ATENDIDO).count()
-    aguardando = atendimentos.filter(status__in=STATUS_FILA).count()
-    return render(request, 'triagem/controle.html', {
+        return date.fromisoformat(request.GET['data'])
+    except (KeyError, ValueError):
+        return timezone.localdate()
+
+
+def _contexto_do_controle(request, dia):
+    atendimentos = list(
+        Atendimento.objects.da_unidade(request.unidade).filter(data=dia)
+        .select_related('servidor_triagem', 'servidor1', 'servidor2')
+    )
+    contexto = {
         'atendimentos': atendimentos,
         'dia': dia,
-        'total': total,
-        'atendidos': atendidos,
-        'aguardando': aguardando,
+        'total': len(atendimentos),
+        'atendidos': sum(1 for a in atendimentos if a.status == Atendimento.Status.ATENDIDO),
+        'aguardando': sum(1 for a in atendimentos if a.status in STATUS_FILA),
+    }
+    contexto['versao'] = versao_de(
+        [(a.pk, a.status, a.hora_atendimento, a.servidor1_id, a.servidor2_id) for a in atendimentos]
+    )
+    return contexto
+
+
+@login_required
+def controle(request):
+    dia = _dia_do_controle(request)
+    # Só o dia de hoje muda sozinho; datas passadas ficam como estão.
+    return render(request, 'triagem/controle.html', {
+        **_contexto_do_controle(request, dia), 'atualiza': dia == timezone.localdate(),
     })
+
+
+@login_required
+def controle_atualizar(request):
+    contexto = _contexto_do_controle(request, _dia_do_controle(request))
+    return resposta_atualizavel(
+        request, contexto['versao'], lambda: render_to_string('triagem/_controle.html', contexto, request=request),
+    )

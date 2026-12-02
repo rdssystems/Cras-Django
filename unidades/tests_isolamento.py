@@ -24,7 +24,10 @@ PAGINAS = [
     'inicio', 'triagem:registrar', 'triagem:filas', 'triagem:controle', 'atendimentos:lista',
     'certidoes:lista', 'certidoes:criar', 'dsf:lista', 'dsf:criar', 'dmae:lista', 'dmae:criar',
     'propao:lista', 'propao:criar', 'tap:mensal',
+    'triagem:filas_atualizar', 'triagem:controle_atualizar', 'indicadores',
 ]
+# Respondem JSON e só aceitam a unidade da página (?unidade=).
+ATUALIZACOES = ['triagem:filas_atualizar', 'triagem:controle_atualizar', 'indicadores']
 # Destas, as que mostram o nome das pessoas da unidade.
 PAGINAS_COM_NOMES = [
     'triagem:filas', 'triagem:controle', 'atendimentos:lista', 'certidoes:lista', 'dsf:lista',
@@ -102,8 +105,11 @@ class IsolamentoTests(TestCase):
         for usuario in self.quem_ve_a_alfa():
             for rota in PAGINAS:
                 with self.subTest(usuario=usuario.username, rota=rota):
-                    resp = self.client.get(reverse(rota))
+                    consulta = {'unidade': self.a.pk} if rota in ATUALIZACOES else {}
+                    resp = self.client.get(reverse(rota), consulta)
                     self.assertEqual(resp.status_code, 200)
+                    if rota in ATUALIZACOES:
+                        self.assertIn('html', resp.json())  # o teste vale: o HTML foi montado
                     self.assertNotContains(resp, 'DE BETA')
                     if rota == 'tap:mensal':
                         self.assertEqual(resp.context['total'], 111)  # o da Beta é 987

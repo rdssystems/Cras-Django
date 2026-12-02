@@ -4,15 +4,26 @@
 <div class="topo-pagina">
     <div>
         <h1>Registro de Atendimentos</h1>
+        <p class="topo-sub">
+            <span class="material-symbols-outlined">history</span>
+            {{ page.paginator.count }} registro{{ page.paginator.count|pluralize }} {% if todas %}no total{% else %}em {{ dia|date:'d/m/Y' }}{% endif %}
+        </p>
     </div>
 </div>
 <form method="get" class="filtros">
     <div class="campo">
         <label for="filtro-data">Data</label>
-        <input id="filtro-data" type="date" name="data" class="form-control">
+        <input id="filtro-data" type="date" name="data" class="form-control" value="{{ dia|date:'Y-m-d' }}"{% if todas %} disabled{% endif %}>
     </div>
+    {% if pode_ver_todas %}
+    <label class="opcao-marcar">
+        <input type="checkbox" name="todas" value="1"{% if todas %} checked{% endif %}
+               onchange="document.getElementById('filtro-data').disabled = this.checked">
+        <span>Todas as datas</span>
+    </label>
+    {% endif %}
     <button class="btn btn-primario" type="submit">Filtrar</button>
-    <a class="btn btn-secundario" href="{% url 'atendimentos:lista' %}">Limpar</a>
+    <a class="btn btn-secundario" href="{% url 'atendimentos:lista' %}">Hoje</a>
 </form>
 <div class="card">
     <div class="tabela-wrap">
@@ -24,7 +35,7 @@
                 </tr>
             </thead>
             <tbody>
-                {% for r in registros %}
+                {% for r in page %}
                 <tr>
                     <td>{{ r.data|date:'d/m/Y' }}</td>
                     <td><strong>{{ r.nome }}</strong></td>
@@ -60,4 +71,5 @@
         </table>
     </div>
 </div>
+{% include '_paginacao.html' %}
 {% endblock %}

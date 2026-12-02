@@ -843,3 +843,8 @@ h1, h2, h3, h4, h5, h6 { font-weight: 600; }
   .navegacao-principal .topbar-unidade strong { white-space: normal; }
   .navegacao-principal .topbar-unidade select { min-height: 44px; color: var(--on-surface); border-color: var(--border); }
 }
+
+/* "Atualizado às 14:32:05" ao lado da data nas telas que se atualizam sozinhas. */
+.atualizacao { font-size: 12.5px; color: var(--muted); }
+.atualizacao::before { content: '·'; margin-right: 8px; }
+.atualizacao.erro { color: var(--danger); font-weight: 600; }
