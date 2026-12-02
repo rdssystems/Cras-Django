@@ -1,62 +1,61 @@
 {% extends 'base.html' %}
-{% load cras_extras %}
 {% block titulo %}TAP Mensal - CRAS{% endblock %}
 {% block conteudo %}
 <div class="topo-pagina">
     <div>
         <h1>TAP Mensal</h1>
+        <p class="topo-sub">
+            <span class="material-symbols-outlined">calendar_month</span>
+            {{ total }} atendimento{{ total|pluralize }} em {{ mes_nome }} de {{ ano }}
+        </p>
     </div>
 </div>
 <form method="get" class="filtros">
     <div class="campo">
-        <label for="filtro-ano">Ano</label>
-        <input id="filtro-ano" type="number" name="ano" class="form-control" value="{{ ano }}" min="2020" max="2100">
-    </div>
-    <div class="campo">
-        <label>Mês</label>
+        <label for="filtro-mes">Mês</label>
         <select id="filtro-mes" name="mes" class="form-select">
-            {% for m in '1,2,3,4,5,6,7,8,9,10,11,12'|split:',' %}
-            <option value="{{ m }}" {% if m|add:0 == mes %}selected{% endif %}>{{ m }}</option>
+            {% for numero, nome in meses %}
+            <option value="{{ numero }}"{% if numero == mes %} selected{% endif %}>{{ nome|capfirst }}</option>
             {% endfor %}
         </select>
     </div>
+    <div class="campo">
+        <label for="filtro-ano">Ano</label>
+        <input id="filtro-ano" type="number" name="ano" class="form-control" value="{{ ano }}" min="2020" max="2100">
+    </div>
     <button class="btn btn-primario" type="submit">Abrir mês</button>
+    {% if anterior %}
+    <a class="btn btn-secundario" href="?ano={{ anterior.year }}&amp;mes={{ anterior.month }}">
+        <span class="material-symbols-outlined">chevron_left</span> {{ anterior|date:'m/Y' }}
+    </a>
+    {% endif %}
+    {% if proximo %}
+    <a class="btn btn-secundario" href="?ano={{ proximo.year }}&amp;mes={{ proximo.month }}">
+        {{ proximo|date:'m/Y' }} <span class="material-symbols-outlined">chevron_right</span>
+    </a>
+    {% endif %}
 </form>
-<form method="post">
-    {% csrf_token %}
-    <input type="hidden" name="ano" value="{{ ano }}">
-    <input type="hidden" name="mes" value="{{ mes }}">
-    <div class="card">
-        <div class="card-header">
-            <h2>TAP de {{ mes }}/{{ ano }}</h2>
-            <span class="badge-pill badge-teal"><span class="dot"></span>{{ dias }} dias</span>
-        </div>
-        <div class="tabela-wrap">
-            <table class="tabela">
-                <thead><tr><th style="width:100px">DIA</th><th style="width:200px">TAP DIÁRIO</th></tr></thead>
-                <tbody>
-                    {% for linha in linhas %}
-                    <tr>
-                        <td><strong>{{ linha.dia }}</strong></td>
-                        <td>
-                            {% for campo in form %}
-                                {% if campo.name == linha.campo %}{{ campo }}{% endif %}
-                            {% endfor %}
-                        </td>
-                    </tr>
-                    {% endfor %}
-                    <tr style="background:#f8fafc">
-                        <td><strong>TOTAL</strong></td>
-                        <td><strong style="font-size:18px;color:#2e7a4c">{{ total }}</strong></td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
+<div class="card">
+    <div class="tabela-wrap">
+        <table class="tabela">
+            <thead><tr><th>Dia</th><th>TAP</th></tr></thead>
+            <tbody>
+                {% for d in dias %}
+                <tr>
+                    <td><strong>{{ d.data|date:'d/m/Y' }}</strong> <span class="texto-muted">{{ d.data|date:'D' }}</span></td>
+                    <td>{{ d.tap }}</td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="2"><div class="vazio"><span class="material-symbols-outlined">search_off</span>Nenhum atendimento contabilizado neste mês.</div></td></tr>
+                {% endfor %}
+                {% if dias %}
+                <tr style="background:#f8fafc">
+                    <td><strong>Total do mês</strong></td>
+                    <td><strong style="font-size:18px;color:#2e7a4c">{{ total }}</strong></td>
+                </tr>
+                {% endif %}
+            </tbody>
+        </table>
     </div>
-    <div class="form-acoes mt-2">
-        <button class="btn btn-primario" type="submit">
-            <span class="material-symbols-outlined">save</span> Salvar TAP do mês
-        </button>
-    </div>
-</form>
+</div>
 {% endblock %}

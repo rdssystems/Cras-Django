@@ -26,7 +26,7 @@ O núcleo é o fluxo **triagem → fila → atendimento**:
 | DSF CONCLUÍDO | `dsf` | `Dsf`, `MembroFamiliar` | Menu "DSF": ficha do Diagnóstico Sócio Familiar, com lista, criação e edição enquanto pendente |
 | *(documento Word)* | `dmae` | `IsencaoDmae`, `MembroDmae`, `EvolucaoDmae` | Menu "Isenção DMAE": Requerimento DMAE, com lista, criação e edição enquanto pendente |
 | *(documento Word)* | `propao` | `RequerimentoProPao`, `PessoaProPao`, `ProcedimentoProPao` | Menu "PRÓ-PÃO": requerimento, com lista, criação e edição enquanto pendente |
-| 2026 TAP MENSAL | `tap` | `TapDiario` | Grade mensal editável |
+| 2026 TAP MENSAL | `tap` | `TapDiario` (obsoleto) | Desde 02/12/2026 o TAP é **calculado** das triagens; a tabela digitada ficou sem tela |
 | 1S2024 ATENDIMENTO ADMINISTRATI | — | — | Removida do sistema em 27/11/2026 (não deveria ter sido importada) |
 | *(nova)* | `usuarios` | `Usuario` | Usuário customizado com `unidade` e `cargo` |
 | *(nova)* | `unidades` | `Unidade` | Unidades de CRAS (desde 01/12/2026). Todos os modelos de registro acima têm a FK `unidade`; regras na seção 4.0 do CLAUDE.md |
@@ -89,7 +89,7 @@ Gestao Cras Django/
 ├── dsf/                               # Dsf
 ├── dmae/                              # IsencaoDmae (Requerimento DMAE)
 ├── propao/                            # RequerimentoProPao
-├── tap/                               # TapDiario
+├── tap/                               # TAP mensal calculado (TapDiario obsoleto)
 ├── administrativo/                    # desativado: só as migrações que apagam o antigo histórico
 ├── templates/                         # todos os templates (base.html + 1 pasta por app)
 └── stitch_sistema_de_atendimento_cras/
@@ -208,7 +208,7 @@ erDiagram
         text procedimento
     }
     TapDiario {
-        date data "unique"
+        date data "obsoleto, sem tela"
         int tap_diario
     }
 ```
@@ -246,7 +246,7 @@ Todas as views usam `@login_required` e filtram pela unidade atual (`request.uni
 | `/dsf/`, `novo/`, `<pk>/editar/` | `dsf.lista`, `criar`, `editar` | `dsf/lista.html`, `form.html` | Lista com pendentes, deferidos e indeferidos; ficha completa; edição só de DSF pendente. Criar e editar: Assistente Social, Psicólogo(a) ou administrador |
 | `/isencao-dmae/`, `novo/`, `<pk>/editar/` | `dmae.lista`, `criar`, `editar` | `dmae/lista.html`, `form.html` | Lista com pendentes, deferidos e indeferidos; ficha completa; edição só de requerimento pendente. Qualquer usuário logado. O endereço antigo `/dsf/isencao-dmae/` redireciona para cá |
 | `/pro-pao/`, `novo/`, `<pk>/editar/` | `propao.lista`, `criar`, `editar` | `propao/lista.html`, `form.html` | Mesmo fluxo da DMAE (`cras/fichas.py`). O endereço antigo `/dsf/pro-pao/` redireciona para cá. DSF, Certidões, Isenção DMAE e PRÓ-PÃO são opções do menu *Gestão* |
-| `/tap/?ano=&mes=` | `tap.mensal` | `tap/mensal.html` | Grade de 28–31 campos; salva todos os dias do mês |
+| `/tap/?ano=&mes=` | `tap.mensal` | `tap/mensal.html` | TAP do mês **calculado**: por dia, pessoas que entraram nas filas sem as resolvidas na triagem; só dias com movimento, total do mês e navegação entre meses. Só leitura |
 
 ---
 
@@ -341,7 +341,7 @@ Comando: [triagem/management/commands/importar_planilha.py](triagem/management/c
 | 1S2024 ATENDIMENTO ADMINISTRATI | — | **Não importada** (histórico removido em 27/11/2026) |
 | CONTROLE DE ATENDIMENTOS DIÁRIO | `Atendimento` | Um `create()` por linha; o `numero` da planilha é ignorado e recalculado. Linhas **sem data são ignoradas** (e contadas no relatório). As horas da planilha são preservadas. |
 | REGISTRO DE ATENDIMENTOS | `RegistroAtendimento` | As 4 colunas de motivo são concatenadas; o responsável vira texto em `responsavel_legado`. Linhas **sem nome ou sem data são ignoradas**. |
-| 2026 TAP MENSAL | `TapDiario` | Ano fixo **2026**; `update_or_create` (essa é a única parte idempotente) |
+| 2026 TAP MENSAL | — | **Não importada** desde 02/12/2026 (o TAP é calculado) |
 | CERTIDÕES | `Certidao` | Desde 26/11/2026; detalhes na seção 8 do CLAUDE.md |
 | DSF CONCLUÍDO | `Dsf` | Desde 26/11/2026; idem |
 
@@ -395,7 +395,7 @@ A seção *Histórico administrativo* (5 gráficos) foi removida em 27/11/2026.
 
 | Tabela | Registros |
 |---|---|
-| `TapDiario` | 30 |
+| `TapDiario` (obsoleto) | 30 |
 | `Atendimento` | 2 (ambos em 10/11/2026) |
 | `RegistroAtendimento` | 1 (09/11/2026; lixo de importação com nome vazio, ver C1) |
 | `Certidao` | 0 |
@@ -408,7 +408,7 @@ A seção *Histórico administrativo* (5 gráficos) foi removida em 27/11/2026.
 
 > Em 23/11/2026 o banco recebeu a demonstração do `demo_triagens`: cerca de 950 triagens e 670 registros de atendimento fictícios, além dos números acima. Para voltar ao estado real: `python manage.py demo_triagens --remover`.
 
-Testes: `python manage.py test` → **149 testes, 148 passando** em 02/12/2026 (a falha é a das filas no Painel; ver CLAUDE.md). Ficam no `tests.py` de cada app, mais [unidades/tests_isolamento.py](unidades/tests_isolamento.py).
+Testes: `python manage.py test` → **157 testes, 156 passando** em 02/12/2026 (a falha é a das filas no Painel; ver CLAUDE.md). Ficam no `tests.py` de cada app, mais [unidades/tests_isolamento.py](unidades/tests_isolamento.py).
 
 > Desde 01/12/2026 o banco local está migrado para multiunidade: todos os registros são do *CRAS Morumbi*.
 

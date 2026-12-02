@@ -300,7 +300,7 @@ class ImportarPlanilhaTests(TestCase):
         self.assertEqual(registro.nome, 'BRUNO')
         self.assertEqual(registro.hora_entrada, time(8, 15))
 
-        self.assertEqual(TapDiario.objects.get(data=date(2026, 1, 1)).tap_diario, 12)
+        self.assertFalse(TapDiario.objects.exists())  # o TAP é calculado: a aba da planilha não é mais lida
 
     def test_aba_do_historico_administrativo_nao_e_importada(self):
         saida = StringIO()
@@ -329,7 +329,6 @@ class ImportarPlanilhaTests(TestCase):
         self.importar(unidade='cras outro')  # a trava vale por unidade
         self.assertEqual(Atendimento.objects.da_unidade(outra).count(), 1)
         self.assertEqual(Atendimento.objects.da_unidade(unidade_de_teste()).count(), 1)
-        self.assertEqual(TapDiario.objects.count(), 2)
 
     def test_banco_em_uso_nao_recebe_a_planilha_sem_forcar(self):
         Certidao.objects.create(unidade=unidade_de_teste(), data_solicitacao=date(2026, 11, 5), quem_solicitou='Bia', de_quem='Ana')

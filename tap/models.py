@@ -4,6 +4,9 @@ from unidades.models import ModeloDaUnidade
 
 
 class TapDiario(ModeloDaUnidade):
+    """OBSOLETO (02/12/2026): valores digitados à mão, sem tela. O TAP agora é calculado a partir das triagens
+    (tap/views.py). A tabela fica só para consulta pelo /admin/ e pode ser apagada quando o usuário decidir."""
+
     data = models.DateField('Data')
     tap_diario = models.PositiveIntegerField('TAP Diário', default=0)
 

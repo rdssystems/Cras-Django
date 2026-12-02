@@ -4,9 +4,8 @@ from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.test import TestCase, TransactionTestCase
 from django.urls import reverse
-from django.utils import timezone
 
-from tap.models import TapDiario
+from triagem.models import Atendimento
 from usuarios.models import Usuario
 
 from .models import Unidade
@@ -91,13 +90,12 @@ class AdministradorTests(TestCase):
         alfa = unidade_de_teste('CRAS Alfa')
         beta = unidade_de_teste('CRAS Beta')
         self.client.post(reverse('unidades:trocar'), {'unidade': beta.pk})  # trocou em outra aba
-        hoje = timezone.localdate()
-        envio = {'ano': hoje.year, 'mes': hoje.month, 'tap_1': '5'}
-        resp = self.client.post(reverse('tap:mensal'), {**envio, 'unidade_da_pagina': alfa.pk}, follow=True)
+        envio = {'nome': 'Maria', 'tipo_fila': 'ADMINISTRATIVO'}
+        resp = self.client.post(reverse('triagem:registrar'), {**envio, 'unidade_da_pagina': alfa.pk}, follow=True)
         self.assertContains(resp, 'Nada foi salvo')
-        self.assertFalse(TapDiario.objects.exists())
-        self.client.post(reverse('tap:mensal'), {**envio, 'unidade_da_pagina': beta.pk})
-        self.assertEqual(TapDiario.objects.get(data=date(hoje.year, hoje.month, 1)).unidade, beta)
+        self.assertFalse(Atendimento.objects.exists())
+        self.client.post(reverse('triagem:registrar'), {**envio, 'unidade_da_pagina': beta.pk})
+        self.assertEqual(Atendimento.objects.get().unidade, beta)
 
     def test_nome_de_unidade_nao_se_repete(self):
         unidade_de_teste('CRAS Alfa')

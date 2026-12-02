@@ -10,7 +10,6 @@ from django.db import transaction
 from atendimentos.models import RegistroAtendimento
 from certidoes.models import Certidao
 from dsf.models import Dsf
-from tap.models import TapDiario
 from triagem.models import Atendimento
 from unidades.comandos import unidade_do_comando
 
@@ -95,7 +94,7 @@ def parse_hora(valor):
 
 
 class Command(BaseCommand):
-    help = 'Importa a planilha do CRAS (.xlsx): triagens, atendimentos, TAP, certidões e DSF.'
+    help = 'Importa a planilha do CRAS (.xlsx): triagens, atendimentos, certidões e DSF (o TAP é calculado, não importado).'
 
     def add_arguments(self, parser):
         parser.add_argument('--arquivo', type=str, default=str(settings.BASE_DIR / 'PROJETO BANCO DE DADOS - CRAS.xlsx'))
@@ -108,7 +107,6 @@ class Command(BaseCommand):
     def handle(self, *args, **opcoes):
         caminho = opcoes['arquivo']
         self.unidade = unidade_do_comando(opcoes['unidade'])
-        # O TAP fica de fora da conferência: ele usa update_or_create e não duplica.
         existentes = sum(
             m.objects.da_unidade(self.unidade).count()
             for m in (Atendimento, RegistroAtendimento, Certidao, Dsf)
@@ -182,23 +180,6 @@ class Command(BaseCommand):
         self.stdout.write(self.style.SUCCESS(
             f'Registro de atendimentos: {n} registros importados, {ignorados} sem nome ou data ignorados.'
         ))
-
-        ws = wb['2026 TAP MENSAL']
-        n = 0
-        meses = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
-        for linha in ws.iter_rows(min_row=3, max_row=33, values_only=True):
-            for i, mes in enumerate(meses):
-                col_dia = i * 2
-                col_tap = col_dia + 1
-                dia = linha[col_dia] if len(linha) > col_dia else None
-                valor = linha[col_tap] if len(linha) > col_tap else None
-                if isinstance(dia, (int, float)) and isinstance(valor, (int, float)):
-                    TapDiario.objects.update_or_create(
-                        unidade=self.unidade, data=date(2026, mes, int(dia)),
-                        defaults={'tap_diario': int(valor)},
-                    )
-                    n += 1
-        self.stdout.write(self.style.SUCCESS(f'TAP 2026: {n} lançamentos diários importados.'))
 
         self._importar_certidoes(wb)
         self._importar_dsf(wb)

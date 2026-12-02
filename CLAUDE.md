@@ -69,7 +69,7 @@ Outras formas de rodar:
 | `dsf` | `Dsf`, `MembroFamiliar` | Menu "DSF": ficha do Diagnóstico Sócio Familiar (cria e edita). Ver 4.6 |
 | `dmae` | `IsencaoDmae`, `MembroDmae`, `EvolucaoDmae` | Menu "Isenção DMAE": Requerimento DMAE (lista, cria e edita). Ver 4.6 |
 | `propao` | `RequerimentoProPao`, `PessoaProPao`, `ProcedimentoProPao` | Menu "PRÓ-PÃO": Requerimento do PRÓ-PÃO (lista, cria e edita). Ver 4.6 |
-| `tap` | `TapDiario` | Grade mensal editável |
+| `tap` | `TapDiario` (obsoleto) | TAP mensal **calculado** a partir das triagens, sem digitação. Ver 4.6 |
 | `administrativo` | — | **Desativado em 27/11/2026.** Só as migrações, que apagam o antigo histórico de qualquer banco. Não recriar |
 | `usuarios` | `Usuario` | Usuário com `unidade` e `cargo`; gestão de contas em `/usuarios/` |
 
@@ -85,7 +85,7 @@ Pontos do modelo de dados:
 
 ### 4.0 Unidades (multiunidade) — LEIA antes de mexer em qualquer consulta
 
-- **Modelos com unidade:** `Atendimento`, `RegistroAtendimento`, `Certidao`, `Dsf`, `IsencaoDmae`, `RequerimentoProPao` e `TapDiario` herdam de `ModeloDaUnidade` (FK `unidade`, obrigatória, `PROTECT`). Linhas das fichas herdam a unidade da ficha.
+- **Modelos com unidade:** `Atendimento`, `RegistroAtendimento`, `Certidao`, `Dsf`, `IsencaoDmae`, `RequerimentoProPao` e `TapDiario` (obsoleto) herdam de `ModeloDaUnidade` (FK `unidade`, obrigatória, `PROTECT`). Linhas das fichas herdam a unidade da ficha.
 - **Toda consulta de tela filtra** com `Modelo.objects.da_unidade(request.unidade)`, inclusive no `get_object_or_404` (registro de outra unidade = 404). Com `None`, não devolve nada.
 - **Ao criar**, grave `unidade=request.unidade` (nas fichas, `tela_de_ficha()` já faz). A unidade **nunca** vem do formulário: forms com `exclude` precisam listar `unidade`.
 - **Rota nova:** classifique-a em [unidades/tests_isolamento.py](unidades/tests_isolamento.py), senão o teste falha.
@@ -94,7 +94,7 @@ Pontos do modelo de dados:
   - administrador do sistema: a escolhida no seletor da barra superior (sessão); sem escolha, a da conta ou a primeira ativa. Sem nenhuma unidade ativa, é levado a *Nova unidade*.
 - **Troca em outra aba:** para o administrador, o `base.html` põe em cada formulário POST de `main` o campo `unidade_da_pagina`; se a unidade mudou, nada é salvo.
 - **Unidades** (`/unidades/`, só administrador): nome (único), cidade (já vem na ficha de certidão) e ativa. Não há exclusão.
-- **Senha da fila** e **TAP** são únicos por unidade.
+- **Senha da fila** é única por unidade.
 - **Transferência:** mudar a unidade de uma conta não move os registros que ela fez.
 
 ### 4.1 Triagem (`/triagem/registrar/`)
@@ -185,6 +185,9 @@ Pontos do modelo de dados:
   - Obrigatórios: tipo, data e nome. **Titular/Cônjuge** só podem ser marcados com "Possui 2º imóvel". O CEP é gravado como `00000-000`.
   - Nasce **PENDENTE** e só pode ser editado enquanto pendente. `servidor` é quem criou. Qualquer usuário logado preenche tudo, inclusive a seção V.
   - Falta: deferimento e PDF (cabeçalho, declaração de veracidade e assinaturas entram só no PDF).
+- **TAP (02/12/2026, `/tap/`):** é **calculado**, sem campos para digitar. O TAP do dia é o número de pessoas que entraram numa das duas filas (administrativa ou psicossocial) na unidade, **sem** as resolvidas na triagem (a caixa *Orientações Realizadas na triagem*, status `ATENDIDO TRIAGEM / ORIENTAÇÃO`).
+  - Conta todo `Atendimento` do dia, **menos** esse status: quem ainda aguarda, quem já foi atendido e quem foi embora sem atendimento. A tela mostra só os dias com TAP maior que zero, o total do mês e a navegação entre meses (sem meses futuros).
+  - O modelo antigo `TapDiario` (valores digitados) ficou **obsoleto**: sem tela e sem importação, só consulta pelo `/admin/`. Apagar a tabela depende do usuário.
 - **Indicador "Atendidos" do Painel:** conta só `ATENDIDO`, sem os resolvidos na triagem. É uma decisão de negócio em aberto (B9 no MAPA).
 
 ## 5. Painel e gráficos
@@ -274,13 +277,13 @@ Pontos do modelo de dados:
 
 | Comando | O que faz |
 |---|---|
-| `importar_planilha --unidade "Nome" --arquivo <xlsx>` | Importa a planilha do CRAS **para a unidade informada** (obrigatória): controle diário (`Atendimento`), Registro de Atendimentos, TAP 2026, **Certidões** e **DSF**. A aba do histórico administrativo é ignorada. Detalhes abaixo. |
+| `importar_planilha --unidade "Nome" --arquivo <xlsx>` | Importa a planilha do CRAS **para a unidade informada** (obrigatória): controle diário (`Atendimento`), Registro de Atendimentos, **Certidões** e **DSF**. As abas do histórico administrativo e do TAP são ignoradas (o TAP é calculado). Detalhes abaixo. |
 | `demo_triagens [--unidade "Nome"]` | Apaga a demonstração **da unidade** e cria cerca de 950 triagens fictícias: 30 dias úteis sem feriados nacionais, mais hoje com cerca de 28 pessoas na fila. Também cria 7 servidores `demo_*_<id da unidade>` sem senha. `--unidade` só é dispensado se houver uma única. A espera de "hoje" é contada a partir da hora em que o comando roda. |
 | `demo_triagens --remover [--unidade "Nome"]` | Apaga só o que está ligado aos usuários `demo_*` da unidade, sem tocar em dados reais. |
 
 **Como o `importar_planilha` funciona:**
 - **Tudo ou nada:** roda numa transação única. Se algo falhar, o banco fica como estava.
-- **Trava:** recusa rodar se **a unidade** já tiver triagem, atendimento, certidão ou DSF, porque a importação pode **duplicar** os dados (o TAP usa `update_or_create` e não entra na conferência). Para forçar, use `--forcar`.
+- **Trava:** recusa rodar se **a unidade** já tiver triagem, atendimento, certidão ou DSF, porque a importação pode **duplicar** os dados. Para forçar, use `--forcar`.
 - **Já rodado:** no banco local, com a planilha antiga; na VPS, em 26/11/2026, com `BANCO DE DADOS MORUMBI.xlsx`.
 - **Motivos:** as 4 colunas de motivo viram a lista separada por `; `, como na múltipla escolha. Os textos ficam como estão na planilha, sem trocar pela lista oficial.
 - **Certidões:**
@@ -295,7 +298,7 @@ Pontos do modelo de dados:
 
 ## 9. Testes
 
-`.venv/Scripts/python manage.py test` → **149 testes, 148 passando** (02/12/2026).
+`.venv/Scripts/python manage.py test` → **157 testes, 156 passando** (02/12/2026).
 
 A falha é `test_sao_duas_filas_administrativa_e_psicossocial`: o commit `c1c2cae` (24/11) tirou do Painel os cards das duas filas, e o teste ainda os procura. Falta o usuário decidir entre ajustar o teste e devolver as filas ao Painel (seção 12).
 
@@ -308,7 +311,7 @@ A falha é `test_sao_duas_filas_administrativa_e_psicossocial`: o commit `c1c2ca
 | [certidoes/tests.py](certidoes/tests.py) | Ficha da certidão, edição e datas na tela |
 | [dmae/tests.py](dmae/tests.py) | Requerimento DMAE: criar, editar, consumo médio, mês/ano, evolução e deferido sem edição |
 | [propao/tests.py](propao/tests.py) | Requerimento do PRÓ-PÃO: criar, editar, CEP, 2º imóvel, procedimentos e deferido sem edição |
-| [tap/tests.py](tap/tests.py) | TAP |
+| [tap/tests.py](tap/tests.py) | Cálculo do TAP: soma das filas, sem as orientações da triagem, só dias contabilizados, mês a mês e por unidade |
 | [atendimentos/tests.py](atendimentos/tests.py) | Lista de atendimentos: um dia por vez, paginação e o que só o administrador vê |
 | [unidades/tests.py](unidades/tests.py) | Acesso por unidade, seletor do administrador, cadastro, contas e a migração dos dados antigos |
 | [unidades/tests_isolamento.py](unidades/tests_isolamento.py) | Duas unidades em **todas as rotas**: nada de uma aparece nem muda pela outra |
@@ -362,6 +365,7 @@ Toda mudança de regra deve vir com teste.
 | 01/12/2026 | O usuário aprovou as recomendações do plano: **uma unidade por conta**, **só o administrador do sistema cria contas e unidades**, painel geral **depois** e **isolamento total**. Escolhas do agente: bloqueio da troca de unidade em outra aba, `/admin/` só para o administrador, `--unidade` obrigatório na importação e sufixo nos usuários de demonstração. |
 | 01/12/2026 | O usuário mandou publicar a multiunidade na VPS e, em seguida, fazer a **cópia de segurança automática** e o **limite de tentativas de senha**. Publicado no mesmo dia (commit `9cd365f`), com cópia do banco antes: tudo ficou no CRAS Morumbi. |
 | 02/12/2026 | O usuário pediu a **atualização automática das filas de cada unidade** (a cada poucos segundos) e a melhoria da lista de Atendimentos: **mostrar pouco e deixar as listas grandes só para o administrador**. Feito: Filas, Controle de hoje e indicadores do Painel se atualizam sozinhos; Atendimentos mostra um dia por vez, 25 por página, e só o administrador vê todas as datas (50 por página). Os intervalos (5, 10 e 15 s) e o limite de um dia para os demais foram escolha do agente. Cópia de segurança automática e limite de tentativas de senha ficam para depois. |
+| 02/12/2026 | O usuário pediu o **TAP calculado**: soma das duas filas (administrativa e psicossocial) do dia, sem as pessoas marcadas com *Orientações Realizadas na triagem*, mostrando só o que foi contabilizado (nada de campos para digitar). Escolha do agente: contar todo mundo que entrou numa fila, tenha sido atendido ou não (se o usuário quiser só os já atendidos, é trocar o filtro); a tabela antiga com os valores digitados ficou sem uso, mas **não foi apagada**. |
 
 ## 12. Pendências (próximos passos)
 
@@ -373,8 +377,8 @@ Toda mudança de regra deve vir com teste.
    - Já definido: a ficha do DSF é de Assistente Social e Psicólogo(a). Falta definir quem acessa Certidões, TAP, a lista do DSF e as próximas abas.
 2. **Teste das filas no Painel:** ajustar o teste ou devolver as filas ao Painel (seção 9).
 2.1. **DSF, Certidões, Isenção DMAE e PRÓ-PÃO:** faltam o **deferimento** (quem pode deferir ainda não foi decidido) e os **PDFs** das fichas (os logos ficam para mais adiante, segundo o usuário). Falta confirmar se o Administrativo pode ver a lista do DSF, quem faz Certidões, Isenção DMAE e PRÓ-PÃO, quem escreve o parecer social (DMAE) e quem preenche a análise do sistema (PRÓ-PÃO).
-2.2. **TAP 2026:** a planilha importada não tinha nenhum valor diário, só a linha TOTAL zerada.
 3. **Backup do banco da VPS:** ainda não existe rotina (é o próximo pedido do usuário, item 0). O Naicas tem uma (`backups/`, `instalar_auto_update.sh`), que pode servir de modelo.
+3.1. **Tabela `TapDiario` (obsoleta):** decidir se apaga (migração `DeleteModel`) ou mantém para consulta.
 4. **Controle diário com dia cheio** (B12): a tabela estoura o card e o CPF e os nomes quebram em várias linhas.
 5. **Registro inválido C1:** um `RegistroAtendimento` de importação com nome vazio. Decidir se apaga.
 6. **Indicador "Atendidos"** (B9): decidir se conta os resolvidos na triagem.

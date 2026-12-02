@@ -1,55 +1,54 @@
 from calendar import monthrange
-from datetime import date
+from datetime import date, timedelta
 
-from django import forms
-from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db.models import Count
 from django.shortcuts import redirect, render
-from django.urls import reverse
 from django.utils import timezone
+from django.views.decorators.http import require_GET
 
-from .models import TapDiario
+from triagem.models import Atendimento
+
+MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
+         'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
+ANO_MINIMO, ANO_MAXIMO = 2020, 2100
+
+
+def tap_por_dia(unidade, inicio, fim):
+    """TAP de cada dia com movimento: quem entrou numa das duas filas (administrativa ou psicossocial).
+
+    Ficam de fora as pessoas resolvidas na própria triagem ("Orientações Realizadas na triagem").
+    Dias sem nenhuma contagem não aparecem.
+    """
+    return list(
+        Atendimento.objects.da_unidade(unidade)
+        .filter(data__range=(inicio, fim))
+        .exclude(status=Atendimento.Status.ATENDIDO_TRIAGEM)
+        .values('data').annotate(tap=Count('id')).order_by('data')
+    )
 
 
 @login_required
+@require_GET
 def mensal(request):
-    # O POST traz ano/mes em campos ocultos; o GET, na querystring.
-    dados = request.POST if request.method == 'POST' else request.GET
-    ano = dados.get('ano') or request.GET.get('ano') or timezone.localdate().year
-    mes = dados.get('mes') or request.GET.get('mes') or timezone.localdate().month
+    hoje = timezone.localdate()
     try:
-        ano, mes = int(ano), int(mes)
-        dias = monthrange(ano, mes)[1]
-    except ValueError:
+        inicio = date(int(request.GET.get('ano', hoje.year)), int(request.GET.get('mes', hoje.month)), 1)
+    except (ValueError, OverflowError):
         return redirect('tap:mensal')
-
-    do_mes = TapDiario.objects.da_unidade(request.unidade).filter(data__year=ano, data__month=mes)
-    registros = {r.data.day: r.tap_diario for r in do_mes}
-
-    class TapForm(forms.Form):
-        pass
-
-    for dia in range(1, dias + 1):
-        TapForm.base_fields[f'tap_{dia}'] = forms.IntegerField(
-            required=False, min_value=0, initial=registros.get(dia, 0),
-            widget=forms.NumberInput(attrs={'class': 'form-control form-control-sm'}),
-        )
-
-    if request.method == 'POST':
-        form = TapForm(request.POST)
-        if form.is_valid():
-            for dia in range(1, dias + 1):
-                valor = form.cleaned_data[f'tap_{dia}'] or 0
-                TapDiario.objects.update_or_create(
-                    unidade=request.unidade, data=date(ano, mes, dia), defaults={'tap_diario': valor}
-                )
-            messages.success(request, f'TAP de {mes:02d}/{ano} salvo.')
-            return redirect(f"{reverse('tap:mensal')}?ano={ano}&mes={mes}")
-    else:
-        form = TapForm()
-
-    linhas = [{'dia': d, 'campo': f'tap_{d}'} for d in range(1, dias + 1)]
-    total = sum(registros.values())
+    if not ANO_MINIMO <= inicio.year <= ANO_MAXIMO:
+        return redirect('tap:mensal')
+    fim = inicio.replace(day=monthrange(inicio.year, inicio.month)[1])
+    dias = tap_por_dia(request.unidade, inicio, fim)
+    anterior = inicio - timedelta(days=1)
+    proximo = fim + timedelta(days=1)
     return render(request, 'tap/mensal.html', {
-        'form': form, 'linhas': linhas, 'ano': ano, 'mes': mes, 'dias': dias, 'total': total,
+        'dias': dias,
+        'total': sum(d['tap'] for d in dias),
+        'ano': inicio.year,
+        'mes': inicio.month,
+        'mes_nome': MESES[inicio.month - 1],
+        'meses': list(enumerate(MESES, 1)),
+        'anterior': anterior if anterior.year >= ANO_MINIMO else None,
+        'proximo': proximo if proximo <= hoje else None,  # não há TAP de mês que ainda não começou
     })

@@ -13,7 +13,6 @@ from certidoes.models import Certidao
 from dmae.models import EvolucaoDmae, IsencaoDmae
 from dsf.models import Dsf, MembroFamiliar
 from propao.models import ProcedimentoProPao, RequerimentoProPao
-from tap.models import TapDiario
 from triagem.models import Atendimento
 from usuarios.models import Usuario
 
@@ -57,7 +56,7 @@ def rotas_do_sistema(padroes=None, prefixo=''):
             yield prefixo + (padrao.name or str(padrao.pattern))
 
 
-def povoar(unidade, marca, tap):
+def povoar(unidade, marca):
     hoje = timezone.localdate()
     nome = f'PESSOA {marca}'
     na_fila = Atendimento.objects.create(unidade=unidade, nome=nome)
@@ -71,7 +70,6 @@ def povoar(unidade, marca, tap):
     evolucao = EvolucaoDmae.objects.create(requerimento=dmae, data=hoje, procedimento=f'VISITA {marca}')
     propao = RequerimentoProPao.objects.create(unidade=unidade, data=hoje, solicitacao='PRIMEIRA', nome=nome)
     ProcedimentoProPao.objects.create(requerimento=propao, data=hoje, procedimento=f'VISITA {marca}')
-    TapDiario.objects.create(unidade=unidade, data=hoje.replace(day=1), tap_diario=tap)
     return {
         'na_fila': na_fila, 'certidao': certidao, 'dsf': dsf, 'dmae': dmae, 'evolucao': evolucao,
         'propao': propao,
@@ -83,8 +81,8 @@ class IsolamentoTests(TestCase):
     def setUpTestData(cls):
         cls.a = unidade_de_teste('CRAS Alfa')
         cls.b = unidade_de_teste('CRAS Beta')
-        cls.de_a = povoar(cls.a, 'DE ALFA', 111)
-        cls.de_b = povoar(cls.b, 'DE BETA', 987)
+        cls.de_a = povoar(cls.a, 'DE ALFA')
+        cls.de_b = povoar(cls.b, 'DE BETA')
         cls.servidor_a = Usuario.objects.create_user('a', password='x', cargo='ASSISTENTE_SOCIAL', unidade=cls.a)
         cls.servidor_b = Usuario.objects.create_user('b', password='x', cargo='ASSISTENTE_SOCIAL', unidade=cls.b)
         cls.admin = Usuario.objects.create_superuser('chefe', password='x')
@@ -112,7 +110,7 @@ class IsolamentoTests(TestCase):
                         self.assertIn('html', resp.json())  # o teste vale: o HTML foi montado
                     self.assertNotContains(resp, 'DE BETA')
                     if rota == 'tap:mensal':
-                        self.assertEqual(resp.context['total'], 111)  # o da Beta é 987
+                        self.assertEqual(resp.context['total'], 1)  # só quem entrou na fila da Alfa hoje
 
     def test_cada_unidade_enxerga_os_proprios_dados(self):
         for usuario, marca, outra in ((self.servidor_a, 'DE ALFA', 'DE BETA'), (self.servidor_b, 'DE BETA', 'DE ALFA')):
@@ -132,7 +130,19 @@ class IsolamentoTests(TestCase):
             with self.subTest(grafico=chave):  # um atendimento, uma triagem: nada da Beta somado
                 self.assertEqual(sum(sum(s['valores']) for s in grafico['series']), 1)
         self.assertEqual(sorted(painel['dados_graficos']), ['horario', 'por_dia', 'tipos'])
-        self.assertEqual(self.client.get(reverse('tap:mensal')).context['total'], 111)
+        self.assertEqual(self.client.get(reverse('tap:mensal')).context['total'], 1)
+
+    def test_tap_conta_so_a_unidade_atual(self):
+        hoje = timezone.localdate()
+        for _ in range(5):
+            Atendimento.objects.create(unidade=self.b, nome='EXTRA', status=Atendimento.Status.ATENDIDO)
+        for status in (Atendimento.Status.ATENDIDO, Atendimento.Status.ATENDIDO, Atendimento.Status.ATENDIDO_TRIAGEM):
+            Atendimento.objects.create(unidade=self.a, nome='EXTRA', status=status)
+        for usuario, esperado in ((self.servidor_a, 3), (self.servidor_b, 6)):  # 1 da fila + os extras contados
+            self.client.force_login(usuario)
+            resp = self.client.get(reverse('tap:mensal'))
+            self.assertEqual(resp.context['total'], esperado)
+            self.assertEqual([d['data'] for d in resp.context['dias']], [hoje])
 
     def test_registro_de_outra_unidade_responde_nao_encontrado(self):
         antes = {m: list(m.objects.order_by('pk').values()) for m in (
@@ -188,13 +198,6 @@ class IsolamentoTests(TestCase):
         })
         alheia.refresh_from_db()
         self.assertEqual((alheia.requerimento, alheia.procedimento), (self.de_b['dmae'], 'VISITA DE BETA'))
-
-    def test_tap_salvo_numa_unidade_nao_mexe_na_outra(self):
-        self.client.force_login(self.servidor_a)
-        dia = timezone.localdate().replace(day=1)
-        self.client.post(reverse('tap:mensal'), {'ano': dia.year, 'mes': dia.month, 'tap_1': '5'})
-        self.assertEqual(TapDiario.objects.get(unidade=self.a, data=dia).tap_diario, 5)
-        self.assertEqual(TapDiario.objects.get(unidade=self.b, data=dia).tap_diario, 987)
 
     def test_senha_da_fila_e_numerada_por_unidade(self):
         self.assertEqual((self.de_a['na_fila'].numero, self.de_b['na_fila'].numero), (1, 1))
