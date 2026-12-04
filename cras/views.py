@@ -6,6 +6,7 @@ from django.utils import timezone
 from triagem.models import Atendimento, listas_de_chamada
 
 from .atualizacao import resposta_atualizavel, versao_de
+from .backup import estado_da_copia
 from .graficos import secoes_do_painel
 
 ITENS_POR_FILA_NO_PAINEL = 5
@@ -66,6 +67,7 @@ def inicio(request):
 
     return render(request, 'inicio.html', {
         **contexto,
+        'copia': estado_da_copia() if request.user.is_superuser else None,
         'secoes_graficos': secoes_graficos,
         'dados_graficos': dados_graficos,
         'hoje': hoje,

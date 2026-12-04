@@ -37,3 +37,6 @@ dados/
 
 # Configuração pessoal do Claude Code (permissões locais)
 .claude/settings.local.json
+
+# Cópias de segurança do banco (dados reais)
+backups/

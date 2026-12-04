@@ -10,6 +10,9 @@
             <span class="material-symbols-outlined">calendar_today</span>
             Hoje, {{ hoje|date:'d \d\e F \d\e Y' }}
             <span class="atualizacao" data-atualizado hidden></span>
+            {% if copia %}
+            <span class="atualizacao{% if copia.atrasada %} erro{% endif %}">{% if copia.quando %}Cópia de segurança: {{ copia.quando|date:'d/m H:i' }}{% if copia.atrasada %} (há {{ copia.horas }} h){% endif %}{% else %}Nenhuma cópia de segurança feita ainda{% endif %}</span>
+            {% endif %}
         </p>
     </div>
     <div class="topo-acoes">

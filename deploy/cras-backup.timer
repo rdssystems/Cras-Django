@@ -1,0 +1,11 @@
+[Unit]
+Description=Copia de seguranca diaria do banco do CRAS (2h, horario local)
+
+[Timer]
+OnCalendar=*-*-* 02:00:00
+Persistent=true
+AccuracySec=1min
+Unit=cras-backup.service
+
+[Install]
+WantedBy=timers.target

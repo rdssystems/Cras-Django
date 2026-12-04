@@ -10,6 +10,7 @@ services:
     env_file: .env
     environment:
       DJANGO_DB_PATH: /app/dados/db.sqlite3
+      DJANGO_BACKUP_DIR: /app/backups
     command: >
       sh -c "python manage.py migrate --noinput
       && python manage.py collectstatic --noinput
@@ -19,3 +20,5 @@ services:
     volumes:
       # Pasta inteira (e não só o arquivo): o SQLite em modo WAL precisa dos arquivos -wal/-shm ao lado.
       - ./dados:/app/dados
+      # Cópias de segurança diárias (comando backup_banco, agendado pelo systemd; ver deploy/).
+      - ./backups:/app/backups
