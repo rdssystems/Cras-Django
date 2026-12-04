@@ -1,6 +1,6 @@
 # Plano de implementação: atendimento em tela própria, histórico do atendido e visitas
 
-> **Situação (04/12/2026): decisões respondidas; etapas 1 e 2 prontas no localhost (ainda não publicadas na VPS). As etapas 3 a 7 estão por fazer.**
+> **Situação (04/12/2026): decisões respondidas; etapas 1 e 2 prontas e publicadas na VPS (04/12/2026). As etapas 3 a 7 estão por fazer.**
 
 ## 1. Ordem de execução
 
@@ -35,7 +35,7 @@ Por que essa ordem:
 
 ## 3. Etapas
 
-### Etapa 1: Tipos de atendimento e motivos configuráveis (feita no localhost em 04/12/2026)
+### Etapa 1: Tipos de atendimento e motivos configuráveis (feita e publicada em 04/12/2026)
 
 - **Tipos:** o formulário passa a oferecer só *Atendimento administrativo* e *Atendimento psicossocial* (já vem marcado conforme a fila). *Orientação* e *Outro* continuam apenas para exibir os registros antigos.
 - **Motivos:** viram uma tabela (`MotivoDoAtendimento`), em vez de lista no código.
@@ -47,7 +47,7 @@ Por que essa ordem:
 - **Também ajusta:** a demonstração (`demo_triagens`) e a importação, que usam a lista antiga.
 - **Cuidado:** os registros antigos com *Psicossocial* e *Segunda via RG* continuam existindo; só deixam de ser oferecidos.
 
-### Etapa 2: Atendimento em tela própria, com reserva (feita no localhost em 04/12/2026)
+### Etapa 2: Atendimento em tela própria, com reserva (feita e publicada em 04/12/2026)
 
 **Reserva ("Em atendimento")**
 
