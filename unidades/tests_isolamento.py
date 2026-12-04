@@ -42,7 +42,7 @@ DE_UM_REGISTRO = {
 SO_ADMINISTRADOR = [
     'usuarios:lista', 'usuarios:criar', 'usuarios:editar', 'usuarios:senha', 'usuarios:alternar_ativo',
     'unidades:lista', 'unidades:criar', 'unidades:editar', 'unidades:trocar',
-    'atendimentos:motivos', 'atendimentos:motivo_remover',
+    'atendimentos:motivos', 'atendimentos:motivo_remover', 'atendimentos:excluir',
 ]
 # Só aceitam POST: o GET apenas devolve para a lista, sem consultar nada.
 SO_POST = ['triagem:atender', 'triagem:concluir', 'triagem:devolver']

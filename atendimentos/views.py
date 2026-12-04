@@ -1,10 +1,12 @@
 from datetime import date
 
 from django.contrib import messages
+from django.contrib.admin.models import DELETION, LogEntry
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from usuarios.views import somente_administrador
@@ -36,7 +38,28 @@ def lista(request):
     return render(request, 'atendimentos/lista.html', {
         'page': page.get_page(request.GET.get('page')), 'dia': dia, 'todas': todas,
         'pode_ver_todas': administrador, 'consulta': parametros.urlencode(),
+        'volta': request.get_full_path(),
     })
+
+
+@somente_administrador
+@require_POST
+def excluir(request, pk):
+    """Apaga um registro de atendimento da unidade em uso. Só o administrador do sistema.
+
+    A triagem da pessoa continua como estava (Controle diário e TAP não mudam); o /admin/ guarda quem apagou.
+    """
+    registro = get_object_or_404(RegistroAtendimento.objects.da_unidade(request.unidade), pk=pk)
+    descricao = f'{registro.nome} em {registro.data:%d/%m/%Y}'
+    LogEntry.objects.log_actions(
+        request.user.pk, [registro], DELETION, change_message=f'Atendimento excluído em {request.unidade}.',
+    )
+    registro.delete()
+    messages.success(request, f'Atendimento de {descricao} excluído.')
+    volta = request.POST.get('volta', '')
+    if volta and url_has_allowed_host_and_scheme(volta, allowed_hosts={request.get_host()}):
+        return redirect(volta)
+    return redirect('atendimentos:lista')
 
 
 @somente_administrador

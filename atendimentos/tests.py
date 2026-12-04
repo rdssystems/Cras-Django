@@ -202,3 +202,73 @@ class TiposAntigosTests(TestCase):
             [t.value for t in RegistroAtendimento.TIPOS_OFERECIDOS],
             ['ATENDIMENTO ADMINISTRATIVO', 'ATENDIMENTO PSICOSSOCIAL'],
         )
+
+
+class ExcluirAtendimentoTests(TestCase):
+    """Só o administrador do sistema exclui, e só na unidade em uso."""
+
+    def setUp(self):
+        self.alfa = unidade_de_teste('CRAS Alfa')
+        self.beta = unidade_de_teste('CRAS Beta')
+        self.admin = Usuario.objects.create_superuser('chefe', password='x')
+        self.coord = Usuario.objects.create_user('coord', password='x', unidade=self.alfa, cargo='COORDENADOR')
+        self.hoje = timezone.localdate()
+        self.registro = RegistroAtendimento.objects.create(unidade=self.alfa, nome='Ana Exemplo', data=self.hoje)
+        self.url = reverse('atendimentos:excluir', args=[self.registro.pk])
+
+    def entrar_como_admin_na(self, unidade):
+        self.client.force_login(self.admin)
+        self.client.post(reverse('unidades:trocar'), {'unidade': unidade.pk})
+
+    def test_administrador_ve_o_botao_e_servidor_nao(self):
+        self.entrar_como_admin_na(self.alfa)
+        self.assertContains(self.client.get(reverse('atendimentos:lista')), self.url)
+        self.client.force_login(self.coord)
+        self.assertNotContains(self.client.get(reverse('atendimentos:lista')), self.url)
+
+    def test_administrador_exclui_e_volta_para_a_mesma_lista(self):
+        self.entrar_como_admin_na(self.alfa)
+        volta = f'{reverse("atendimentos:lista")}?data={self.hoje:%Y-%m-%d}&page=1'
+        resp = self.client.post(self.url, {'volta': volta}, follow=True)
+        self.assertRedirects(resp, volta)
+        self.assertContains(resp, 'Atendimento de Ana Exemplo')
+        self.assertContains(resp, 'excluído.')
+        self.assertFalse(RegistroAtendimento.objects.filter(pk=self.registro.pk).exists())
+
+    def test_excluir_nao_mexe_na_triagem_da_pessoa(self):
+        triagem = Atendimento.objects.create(unidade=self.alfa, nome='Ana Exemplo', status=Atendimento.Status.ATENDIDO)
+        RegistroAtendimento.objects.filter(pk=self.registro.pk).update(atendimento_origem=triagem)
+        self.entrar_como_admin_na(self.alfa)
+        self.client.post(self.url)
+        triagem.refresh_from_db()
+        self.assertEqual(triagem.status, Atendimento.Status.ATENDIDO)
+
+    def test_quem_apagou_fica_no_registro_do_admin(self):
+        from django.contrib.admin.models import DELETION, LogEntry
+        self.entrar_como_admin_na(self.alfa)
+        self.client.post(self.url)
+        entrada = LogEntry.objects.get()
+        self.assertEqual((entrada.user, entrada.action_flag), (self.admin, DELETION))
+        self.assertIn('Ana Exemplo', entrada.object_repr)
+        self.assertIn('CRAS Alfa', entrada.change_message)
+
+    def test_servidor_comum_nao_exclui_nem_com_o_endereco(self):
+        self.client.force_login(self.coord)
+        self.assertRedirects(self.client.post(self.url), reverse('inicio'))
+        self.assertTrue(RegistroAtendimento.objects.filter(pk=self.registro.pk).exists())
+
+    def test_nao_exclui_atendimento_de_outra_unidade(self):
+        alheio = RegistroAtendimento.objects.create(unidade=self.beta, nome='Bia Alheia', data=self.hoje)
+        self.entrar_como_admin_na(self.alfa)
+        self.assertEqual(self.client.post(reverse('atendimentos:excluir', args=[alheio.pk])).status_code, 404)
+        self.assertTrue(RegistroAtendimento.objects.filter(pk=alheio.pk).exists())
+
+    def test_so_aceita_post(self):
+        self.entrar_como_admin_na(self.alfa)
+        self.assertEqual(self.client.get(self.url).status_code, 405)
+        self.assertTrue(RegistroAtendimento.objects.filter(pk=self.registro.pk).exists())
+
+    def test_endereco_de_volta_de_outro_site_e_ignorado(self):
+        self.entrar_como_admin_na(self.alfa)
+        resp = self.client.post(self.url, {'volta': 'https://site-malicioso.example/'})
+        self.assertRedirects(resp, reverse('atendimentos:lista'))

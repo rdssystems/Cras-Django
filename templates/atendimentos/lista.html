@@ -31,7 +31,7 @@
             <thead>
                 <tr>
                     <th>Data</th><th>Nome</th><th>CPF</th><th>Entrada</th><th>Atendimento</th>
-                    <th>Tipo</th><th>Motivo</th><th>Responsável</th><th>Observações</th>
+                    <th>Tipo</th><th>Motivo</th><th>Responsável</th><th>Observações</th>{% if pode_ver_todas %}<th></th>{% endif %}
                 </tr>
             </thead>
             <tbody>
@@ -63,9 +63,21 @@
                         </span>
                     </td>
                     <td>{{ r.observacoes|default:'—' }}</td>
+                    {% if pode_ver_todas %}
+                    <td class="acoes-linha">
+                        <form method="post" action="{% url 'atendimentos:excluir' r.pk %}">
+                            {% csrf_token %}
+                            <input type="hidden" name="volta" value="{{ volta }}">
+                            <button class="btn btn-secundario btn-sm texto-vermelho" type="submit"
+                                    onclick="return confirm('Excluir o atendimento de {{ r.nome|escapejs }} em {{ r.data|date:'d/m/Y' }}? Não dá para desfazer.')">
+                                <span class="material-symbols-outlined">delete</span> Excluir
+                            </button>
+                        </form>
+                    </td>
+                    {% endif %}
                 </tr>
                 {% empty %}
-                <tr><td colspan="9"><div class="vazio"><span class="material-symbols-outlined">search_off</span>Nenhum registro encontrado.</div></td></tr>
+                <tr><td colspan="10"><div class="vazio"><span class="material-symbols-outlined">search_off</span>Nenhum registro encontrado.</div></td></tr>
                 {% endfor %}
             </tbody>
         </table>
