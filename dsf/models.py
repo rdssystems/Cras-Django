@@ -123,6 +123,10 @@ class Dsf(ModeloDaUnidade):
     # Nome do técnico como estava escrito na planilha (sem conta no sistema).
     tecnico_legado = models.CharField('Técnico responsável (histórico)', max_length=200, blank=True)
     ficha_preenchida = models.BooleanField('Ficha preenchida no sistema', default=False, editable=False)
+    pessoa = models.ForeignKey(
+        'pessoas.Pessoa', verbose_name='Atendido', on_delete=models.SET_NULL, null=True, blank=True,
+        editable=False,
+    )
 
     class Meta:
         ordering = ['-data', '-id']

@@ -62,8 +62,9 @@ Outras formas de rodar:
 
 | App | Modelo | Papel |
 |---|---|---|
-| `cras` | — | Projeto: `settings.py`, `urls.py`, Painel (`views.inicio`), gráficos (`graficos.py`), template tags (`templatetags/cras_extras.py`), CSS/JS (`static/cras/`) |
+| `cras` | — | Projeto: `settings.py`, `urls.py`, Painel (`views.inicio`), gráficos (`graficos.py`), cópia de segurança (`backup.py`, comando `backup_banco`), template tags (`templatetags/cras_extras.py`), CSS/JS (`static/cras/`) |
 | `unidades` | `Unidade` | Unidades de CRAS, unidade atual de cada pedido (middleware), cadastro e testes de separação. Ver 4.0 |
+| `pessoas` | `Pessoa` | O atendido, reconhecido pelo CPF dentro da unidade, e a busca do nome pelo CPF. Ver 4.7 |
 | `triagem` | `Atendimento` | Triagem, filas, atender e Controle diário. Comandos `importar_planilha` e `demo_triagens` |
 | `atendimentos` | `RegistroAtendimento`, `MotivoDoAtendimento` | Registro criado ao concluir o atendimento, lista (um dia por vez) e a tela de motivos do administrador. Ver 4.3 |
 | `certidoes` | `Certidao` | Solicitação de 2ª via (ficha do cartório) e acompanhamento até a entrega: lista, cria e edita. Ver 4.6 |
@@ -72,7 +73,7 @@ Outras formas de rodar:
 | `propao` | `RequerimentoProPao`, `PessoaProPao`, `ProcedimentoProPao` | Menu "PRÓ-PÃO": Requerimento do PRÓ-PÃO (lista, cria e edita). Ver 4.6 |
 | `tap` | — | TAP mensal **calculado** a partir das triagens, sem digitação e sem modelo próprio. Ver 4.6 |
 | `administrativo` | — | **Desativado em 27/11/2026.** Só as migrações, que apagam o antigo histórico de qualquer banco. Não recriar |
-| `usuarios` | `Usuario` | Usuário com `unidade` e `cargo`; gestão de contas em `/usuarios/` |
+| `usuarios` | `Usuario`, `FalhaDeLogin` | Usuário com `unidade` e `cargo`; gestão de contas em `/usuarios/`; limite de tentativas de senha (7.2) |
 
 - **Templates:** ficam em `templates/` (uma pasta por app), mais `base.html`, `inicio.html` e `_campo.html`.
 - **Mockup de referência:** `stitch_sistema_de_atendimento_cras/` (`DESIGN.md`, `code.html`, `screen.png`). É só inspiração e os nomes nele são fictícios.
@@ -86,7 +87,7 @@ Pontos do modelo de dados:
 
 ### 4.0 Unidades (multiunidade) — LEIA antes de mexer em qualquer consulta
 
-- **Modelos com unidade:** `Atendimento`, `RegistroAtendimento`, `Certidao`, `Dsf`, `IsencaoDmae`, `RequerimentoProPao` e `MotivoDoAtendimento` herdam de `ModeloDaUnidade` (FK `unidade`, obrigatória, `PROTECT`). Linhas das fichas herdam a unidade da ficha.
+- **Modelos com unidade:** `Atendimento`, `RegistroAtendimento`, `Certidao`, `Dsf`, `IsencaoDmae`, `RequerimentoProPao`, `MotivoDoAtendimento` e `Pessoa` herdam de `ModeloDaUnidade` (FK `unidade`, obrigatória, `PROTECT`). Linhas das fichas herdam a unidade da ficha.
 - **Toda consulta de tela filtra** com `Modelo.objects.da_unidade(request.unidade)`, inclusive no `get_object_or_404` (registro de outra unidade = 404). Com `None`, não devolve nada.
 - **Ao criar**, grave `unidade=request.unidade` (nas fichas, `tela_de_ficha()` já faz). A unidade **nunca** vem do formulário: forms com `exclude` precisam listar `unidade`.
 - **Rota nova:** classifique-a em [unidades/tests_isolamento.py](unidades/tests_isolamento.py), senão o teste falha.
@@ -99,7 +100,7 @@ Pontos do modelo de dados:
 - **Transferência:** mudar a unidade de uma conta não move os registros que ela fez.
 
 ### 4.1 Triagem (`/triagem/registrar/`)
-- **Campos:** nome, CPF, **tipo de fila** e **prioridade**.
+- **Campos:** nome, CPF (**obrigatório**, a menos que se marque *Pessoa sem CPF*; ver 4.7), **tipo de fila** e **prioridade**.
   - Tipo de fila: *Atendimento administrativo* ou *Atendimento psicossocial*.
   - Prioridade: sem prioridade, 60+, 80+, PcD, Autista, Gestante ou criança de colo, Libras.
 - **Status combinado:** o banco guarda um só `status`, no vocabulário da planilha (ex.: `AGUARDANDO ATENDIMENTO PSICOSSOCIAL 60+`). A conversão está em `STATUS_DA_FILA` ([triagem/models.py](triagem/models.py)) e é feita no `save()` do [triagem/forms.py](triagem/forms.py).
@@ -157,6 +158,7 @@ Pontos do modelo de dados:
 - **Cargo:** obrigatório, exceto para administrador.
 - **Administrador do sistema:** a caixa liga `is_superuser` e `is_staff`.
 - **Proteção contra se trancar fora:** o administrador não consegue tirar o próprio acesso nem desativar a própria conta.
+- **Limite de tentativas de senha:** ver 7.2. Quem foi bloqueado volta sozinho em até 15 minutos; o administrador libera antes com `liberar_login` (seção 8) ou apagando as linhas em *Tentativas de login que falharam*, no `/admin/`.
 
 ### 4.6 Outros módulos
 - **Quatro formulários (26/11/2026):** o menu *Gestão* tem uma opção para cada página: **DSF** (`/dsf/`), **Certidões** (`/certidoes/`), **Isenção DMAE** (`/isencao-dmae/`) e **PRÓ-PÃO** (`/pro-pao/`). Não há abas dentro das páginas (foram criadas e retiradas no mesmo dia, a pedido).
@@ -197,6 +199,18 @@ Pontos do modelo de dados:
   - Conta todo `Atendimento` do dia, **menos** esse status: quem ainda aguarda, quem já foi atendido e quem foi embora sem atendimento. A tela mostra só os dias com TAP maior que zero, o total do mês e a navegação entre meses (sem meses futuros).
   - O antigo `TapDiario` (valores digitados) foi **apagado** em 02/12/2026, a pedido do usuário (migração `tap/0004`); não recriar. A aba do TAP da planilha não é importada.
 - **Indicador "Atendidos" do Painel:** conta só `ATENDIDO`, sem os resolvidos na triagem. É uma decisão de negócio em aberto (B9 no MAPA).
+
+### 4.7 O atendido (cadastro por CPF, 04/12/2026)
+
+- **`Pessoa`** (app `pessoas`): unidade, CPF (11 números) e nome. **Um CPF por unidade** (restrição no banco; sem CPF pode repetir). Cada unidade enxerga só os seus atendidos.
+- **Vínculo:** campo opcional `pessoa` em `Atendimento`, `RegistroAtendimento`, `Dsf`, `IsencaoDmae` e `RequerimentoProPao`. Certidões ainda não têm (entram pelo atendimento de origem, etapa 5). Quem não tem CPF válido fica sem vínculo.
+- **Regras** (`pessoas/servicos.py`): `cpf_limpo()` tira a pontuação e recupera o zero à esquerda que a planilha perdeu (só vale se fechar nos dígitos verificadores); `pessoa_do_cpf(unidade, cpf, nome)` acha ou cria a pessoa e **mantém o nome do primeiro cadastro** (cada registro guarda o nome que foi digitado nele).
+- **Triagem:** o CPF é **obrigatório**, a menos que se marque *Pessoa sem CPF* (a pessoa fica sem vínculo). Ao registrar com CPF válido, o atendido é achado ou criado e vinculado. Ao digitar os 11 números, a tela completa o nome de quem já foi atendido na unidade (`GET /atendidos/buscar/?cpf=`, que devolve `{encontrado, nome}` só da unidade em uso).
+- **Página do atendimento:** quem veio sem CPF mostra o campo *CPF do atendido* (*Vincular ao histórico*, `triagem:informar_cpf`): só quem está atendendo (ou o administrador); grava o CPF só com números e vincula. Ao concluir, o registro de atendimento leva o mesmo atendido.
+- **Fichas** (DSF, Isenção DMAE, PRÓ-PÃO): ao salvar, o CPF da ficha vincula (ou troca, ou solta) o atendido (`tela_de_ficha`). O formulário nunca recebe `pessoa`.
+- **Importação:** CPF válido da planilha (com pontuação ou sem o zero à esquerda) vira atendido e é gravado só com números; CPF inválido fica como estava, sem vínculo.
+- **Carga dos dados existentes** (migração `pessoas/0002`, 04/12/2026): criou os atendidos dos CPFs já gravados, por unidade; CPF com vários nomes virou uma pessoa só, com o nome do registro mais recente. As **certidões e os DSF da planilha não têm CPF** e continuam fora do histórico.
+- **Ainda não existe tela do atendido** (lista e histórico): são as etapas 4 a 7 do [PLANO_ATENDIMENTO_E_HISTORICO.md](PLANO_ATENDIMENTO_E_HISTORICO.md).
 
 ## 5. Painel e gráficos
 
@@ -276,10 +290,23 @@ Pontos do modelo de dados:
   - Para ver a configuração: `docker exec tailscale tailscale funnel status`.
 - **Multiunidade no ar (01/12/2026):** uma unidade, *CRAS Morumbi*, com todos os dados. As 3 contas existentes são de administrador (sem unidade e sem cargo): quando houver outras unidades, a equipe de cada uma precisa de conta comum, com unidade e cargo.
 - **Voltar atrás na multiunidade:** restaurar `dados/backup-antes-multiunidade-20261201.sqlite3` e usar o commit `67c36a8`.
+- **Cópia de segurança automática (04/12/2026):** todo dia às **2h** (horário de Brasília), o temporizador `cras-backup.timer` (systemd) chama `docker exec cras-app python manage.py backup_banco`. A cópia vai para `/DATA/AppData/Cras-django/backups/` (`db-AAAAMMDD-HHMMSS.sqlite3`, modo 600), é conferida (`integrity_check`) e o rodízio guarda a mais nova de cada um dos **últimos 14 dias** e de cada uma das **últimas 8 semanas**.
+  - Instalação (já feita): `cd /DATA/AppData/Cras-django && sudo bash deploy/instalar_backup.sh` (arquivos em `deploy/`).
+  - Ver: `systemctl list-timers cras-backup.timer`, `journalctl -u cras-backup.service` e `ls backups/`. Rodar agora: `sudo systemctl start cras-backup.service`.
+  - O **Painel do administrador** mostra "Cópia de segurança: dd/mm hh:mm" e fica vermelho se a última tiver mais de 36 h (ou não houver nenhuma).
+  - **Restaurar:** parar o `cras-app`, copiar a cópia escolhida sobre `dados/db.sqlite3` (apagando `db.sqlite3-wal` e `-shm`) e subir de novo. As cópias manuais `backup-antes-*.sqlite3` em `dados/` não entram no rodízio.
+  - **Fora da VPS ainda não existe:** a ideia é o Cloudflare R2 com cifragem `age` (pendência 0); sem isso, uma falha do disco perde banco e cópias juntos.
 - **Atualizar:** `cd /DATA/AppData/Cras-django && git pull && sudo docker compose -f compose.prod.yaml up -d --build`.
 - **Versão no ar (04/12/2026):** commit `359e7ca`, com o atendimento em página própria e a reserva "Em atendimento", os tipos e motivos por unidade e o cargo Coordenador (migrações `atendimentos/0008` e `0009`, `triagem/0007` e `usuarios/0004`). Antes dela: TAP calculado, filas/Controle/Painel que se atualizam sozinhos e a lista de Atendimentos paginada (02/12/2026) e a multiunidade (01/12/2026, commit `9cd365f`). Cópias manuais do banco ficam em `dados/` (`backup-antes-*.sqlite3`; a mais recente é `backup-antes-etapas-1-2-20261204.sqlite3`); o histórico administrativo também foi retirado delas.
 - **Logs:** `sudo docker logs -f cras-app`.
 - **Verificar de fora sem SSH:** `nslookup servidor-test.taile3dafe.ts.net 1.1.1.1` e `curl --resolve servidor-test.taile3dafe.ts.net:10000:<IP público do relay> https://servidor-test.taile3dafe.ts.net:10000/login/`.
+
+### 7.2 Limite de tentativas de senha (04/12/2026)
+
+- **Regra** (`usuarios/limite.py`): **5 senhas erradas em 15 minutos** para o mesmo usuário bloqueiam o login dele. Enquanto bloqueado, nem a senha certa entra; a tela avisa "Muitas tentativas. Aguarde N minuto(s)", e tentar de novo **não estende** o bloqueio. O login volta quando a falha mais antiga sai da janela. Entrar com sucesso zera a contagem.
+- **Por usuário, não por endereço:** maiúsculas e minúsculas contam como o mesmo usuário, e usuário que não existe também é bloqueado (não revela quais contas existem). Pelo Tailscale Funnel o servidor **não** enxerga o endereço de quem acessa (verificado em 04/12/2026: o que chega é um endereço interno 100.x do Tailscale); por isso o endereço (`X-Forwarded-For` ou o da conexão) só é guardado para consulta e **nunca** usado para bloquear, senão um atacante travaria todo mundo junto.
+- **Onde vale:** `ModelBackendComLimite` (`AUTHENTICATION_BACKENDS`) cobre todas as portas, inclusive o `/admin/`; a tela `/login/` usa `LoginComLimite` para a mensagem. As falhas ficam em `FalhaDeLogin` (apagadas depois de 1 dia).
+- **Risco aceito:** quem digitar o usuário de outra pessoa 5 vezes bloqueia a conta dela por 15 minutos. Liberar na hora: `docker exec cras-app python manage.py liberar_login <usuario>` (ou `--todos`).
 
 ## 8. Comandos de gestão
 
@@ -288,6 +315,8 @@ Pontos do modelo de dados:
 | `importar_planilha --unidade "Nome" --arquivo <xlsx>` | Importa a planilha do CRAS **para a unidade informada** (obrigatória): controle diário (`Atendimento`), Registro de Atendimentos, **Certidões** e **DSF**. As abas do histórico administrativo e do TAP são ignoradas (o TAP é calculado). Detalhes abaixo. |
 | `demo_triagens [--unidade "Nome"]` | Apaga a demonstração **da unidade** e cria cerca de 950 triagens fictícias: 30 dias úteis sem feriados nacionais, mais hoje com cerca de 28 pessoas na fila. Também cria 7 servidores `demo_*_<id da unidade>` sem senha. `--unidade` só é dispensado se houver uma única. A espera de "hoje" é contada a partir da hora em que o comando roda. |
 | `demo_triagens --remover [--unidade "Nome"]` | Apaga só o que está ligado aos usuários `demo_*` da unidade, sem tocar em dados reais. |
+| `backup_banco` | Copia o banco para a pasta de cópias (`DJANGO_BACKUP_DIR`), confere a cópia e faz o rodízio (14 diárias e 8 semanais). Agendado todo dia às 2h na VPS (seção 7.1). Termina com erro se a cópia falhar. |
+| `liberar_login <usuario>` / `--todos` | Libera o login de quem foi bloqueado por excesso de tentativas de senha (seção 7.2). |
 
 **Como o `importar_planilha` funciona:**
 - **Tudo ou nada:** roda numa transação única. Se algo falhar, o banco fica como estava.
@@ -306,7 +335,7 @@ Pontos do modelo de dados:
 
 ## 9. Testes
 
-`.venv/Scripts/python manage.py test` → **189 testes, 188 passando** (04/12/2026).
+`.venv/Scripts/python manage.py test` → **265 testes, 264 passando** (04/12/2026).
 
 A falha é `test_sao_duas_filas_administrativa_e_psicossocial`: o commit `c1c2cae` (24/11) tirou do Painel os cards das duas filas, e o teste ainda os procura. Falta o usuário decidir entre ajustar o teste e devolver as filas ao Painel (seção 12).
 
@@ -320,9 +349,12 @@ A falha é `test_sao_duas_filas_administrativa_e_psicossocial`: o commit `c1c2ca
 | [dmae/tests.py](dmae/tests.py) | Requerimento DMAE: criar, editar, consumo médio, mês/ano, evolução e deferido sem edição |
 | [propao/tests.py](propao/tests.py) | Requerimento do PRÓ-PÃO: criar, editar, CEP, 2º imóvel, procedimentos e deferido sem edição |
 | [tap/tests.py](tap/tests.py) | Cálculo do TAP: soma das filas, sem as orientações da triagem, só dias contabilizados, mês a mês e por unidade |
-| [atendimentos/tests.py](atendimentos/tests.py) | Lista de atendimentos (um dia por vez, paginação) e motivos por unidade: lista inicial, criar, remover, só administrador |
+| [atendimentos/tests.py](atendimentos/tests.py) | Lista de atendimentos (um dia por vez, paginação, excluir só pelo administrador) e motivos por unidade: lista inicial, criar, remover, só administrador |
 | [unidades/tests.py](unidades/tests.py) | Acesso por unidade, seletor do administrador, cadastro, contas e a migração dos dados antigos |
 | [unidades/tests_isolamento.py](unidades/tests_isolamento.py) | Duas unidades em **todas as rotas**: nada de uma aparece nem muda pela outra |
+| [pessoas/tests.py](pessoas/tests.py) | O atendido: CPF, `pessoa_do_cpf`, busca por CPF (por unidade), triagem com CPF obrigatório, informar CPF no atendimento, vínculo pelas fichas e pelo importador, e a migração que criou os atendidos |
+| [cras/tests_backup.py](cras/tests_backup.py) | Cópia de segurança: copiar e conferir, rodízio, comando e aviso no Painel do administrador |
+| [usuarios/tests_login.py](usuarios/tests_login.py) | Limite de tentativas de senha: bloqueio, janela, zerar, `/admin/`, usuário inexistente e `liberar_login` |
 
 Nos testes, use `unidade_de_teste()` ([unidades/testing.py](unidades/testing.py)) em contas e registros.
 
@@ -375,11 +407,12 @@ Toda mudança de regra deve vir com teste.
 | 02/12/2026 | O usuário pediu a **atualização automática das filas de cada unidade** (a cada poucos segundos) e a melhoria da lista de Atendimentos: **mostrar pouco e deixar as listas grandes só para o administrador**. Feito: Filas, Controle de hoje e indicadores do Painel se atualizam sozinhos; Atendimentos mostra um dia por vez, 25 por página, e só o administrador vê todas as datas (50 por página). Os intervalos (5, 10 e 15 s) e o limite de um dia para os demais foram escolha do agente. Cópia de segurança automática e limite de tentativas de senha ficam para depois. |
 | 04/12/2026 | O usuário pediu para **estruturar em ordem de execução**: *Em atendimento* na fila (dois usuários não atendem a mesma pessoa), página do atendimento no lugar da janela com atalhos dos formulários, tipos e motivos configuráveis, histórico do atendido por CPF, Visita Domiciliar e Entrevista Domiciliar (e o cargo **Coordenador** de volta). Plano em [PLANO_ATENDIMENTO_E_HISTORICO.md](PLANO_ATENDIMENTO_E_HISTORICO.md), em 7 etapas, aguardando 8 decisões. **Nada implementado.** CPF verificado: o cálculo está correto e colar com pontuação funciona; a fraqueza é o CPF opcional. |
 | 04/12/2026 | O usuário respondeu às 8 decisões do plano: **1** Coordenador volta, com acesso a tudo só na unidade dele (permissões finas virão depois); **2** CPF obrigatório na triagem (com "Pessoa sem CPF"); **3** atendimento esquecido sem tempo limite, liberado por Coordenador ou administrador; **4** motivos **por unidade** ("mesmo padrão de hoje, cada unidade com a sua lista"; a recomendação do agente era lista única, e o usuário escolheu outra); **5** certidão só com *Quem solicitou*; **6** histórico visível a todos da unidade por enquanto; **7** visita com hoje e agora preenchidos; **8** quem está em atendimento continua na lista. **Etapas 1 e 2 feitas e publicadas na VPS em 04/12/2026**, a pedido do usuário (commit `359e7ca`, com cópia do banco antes). | 02/12/2026 | O usuário pediu o **TAP calculado**: soma das duas filas (administrativa e psicossocial) do dia, sem as pessoas marcadas com *Orientações Realizadas na triagem*, mostrando só o que foi contabilizado (nada de campos para digitar). Escolha do agente: contar todo mundo que entrou numa fila, tenha sido atendido ou não (se o usuário quiser só os já atendidos, é trocar o filtro); a tabela antiga com os valores digitados foi **apagada** na mesma data, a pedido (migração `tap/0004`). |
+| 04/12/2026 | O usuário mandou **executar tudo o que foi sugerido** e o **atendido por CPF**, e pediu para o administrador poder **excluir atendimento** em `/atendimentos/`. Feito e publicado no mesmo dia: cópia de segurança automática diária (2h, 14 diárias e 8 semanais, aviso no Painel); limite de 5 senhas erradas em 15 minutos, por usuário; etapa 3 (o atendido por CPF, com CPF obrigatório na triagem); botão Excluir (só administrador, o `/admin/` guarda quem apagou, a triagem não muda). Escolhas do agente: bloqueio por usuário (o endereço não é confiável pelo Funnel), cópia local primeiro e R2 depois (depende de conta), e carga dos CPFs existentes com limpeza da pontuação. Etapas 4 a 7 ficam para depois. |
 
 ## 12. Pendências (próximos passos)
 
-0. **Cópia de segurança automática da VPS e limite de tentativas de senha no login** (pedidos de 01/12/2026, são os próximos).
-0.1. **Plano do atendimento em tela própria, histórico do atendido e visitas:** [PLANO_ATENDIMENTO_E_HISTORICO.md](PLANO_ATENDIMENTO_E_HISTORICO.md). **Etapas 1 e 2 no ar** (tipos e motivos por unidade, reserva "Em atendimento", página do atendimento e cargo Coordenador). Próximas: 3 (o atendido por CPF), 4 (histórico), 5 (atalhos), 6 (visita) e 7 (entrevista).
+0. **Cópia de segurança fora da VPS** (Cloudflare R2 com cifragem `age`): aguarda o usuário criar a conta, o bucket e o token, e gerar a chave pública (ver a conversa de 02/12/2026). A cópia diária local e o limite de tentativas de senha já estão no ar (7.1 e 7.2).
+0.1. **Plano do atendimento em tela própria, histórico do atendido e visitas:** [PLANO_ATENDIMENTO_E_HISTORICO.md](PLANO_ATENDIMENTO_E_HISTORICO.md). **Etapas 1, 2 e 3 feitas** (tipos e motivos por unidade, reserva "Em atendimento", página do atendimento, cargo Coordenador e o atendido por CPF). Faltam: 4 (histórico do atendido), 5 (atalhos dos formulários), 6 (Visita Domiciliar) e 7 (Entrevista Domiciliar).
 1. **Permissões por cargo:** aguarda a resposta do usuário. Hoje, a sugestão do agente é:
    - Psicólogo(a) e Assistente Social continuam atendendo a fila administrativa.
    - O Administrativo continua vendo os nomes da fila psicossocial.
@@ -387,7 +420,6 @@ Toda mudança de regra deve vir com teste.
    - Já definido: a ficha do DSF é de Assistente Social e Psicólogo(a). Falta definir quem acessa Certidões, TAP, a lista do DSF e as próximas abas.
 2. **Teste das filas no Painel:** ajustar o teste ou devolver as filas ao Painel (seção 9).
 2.1. **DSF, Certidões, Isenção DMAE e PRÓ-PÃO:** faltam o **deferimento** (quem pode deferir ainda não foi decidido) e os **PDFs** das fichas (os logos ficam para mais adiante, segundo o usuário). Falta confirmar se o Administrativo pode ver a lista do DSF, quem faz Certidões, Isenção DMAE e PRÓ-PÃO, quem escreve o parecer social (DMAE) e quem preenche a análise do sistema (PRÓ-PÃO).
-3. **Backup do banco da VPS:** ainda não existe rotina (é o próximo pedido do usuário, item 0). O Naicas tem uma (`backups/`, `instalar_auto_update.sh`), que pode servir de modelo.
 4. **Controle diário com dia cheio** (B12): a tabela estoura o card e o CPF e os nomes quebram em várias linhas.
 5. **Registro inválido C1:** um `RegistroAtendimento` de importação com nome vazio. Decidir se apaga.
 6. **Indicador "Atendidos"** (B9): decidir se conta os resolvidos na triagem.

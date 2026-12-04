@@ -3,6 +3,8 @@ from django.contrib import messages
 from django.db import transaction
 from django.shortcuts import redirect, render
 
+from pessoas.servicos import pessoa_do_cpf
+
 from .escolhas import Resultado
 
 
@@ -31,6 +33,8 @@ def tela_de_ficha(request, registro, form_class, tabelas, *, template, destino, 
     if dados is not None and all([form.is_valid(), *[tabela.is_valid() for tabela in linhas.values()]]):
         with transaction.atomic():
             registro = form.save(commit=False)
+            if hasattr(registro, 'pessoa'):  # DSF, Isenção DMAE e PRÓ-PÃO entram no histórico do atendido pelo CPF
+                registro.pessoa = pessoa_do_cpf(request.unidade, registro.cpf, registro.nome)
             if novo:
                 registro.unidade = request.unidade
                 ao_criar(registro)

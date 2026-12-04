@@ -90,7 +90,7 @@ class AdministradorTests(TestCase):
         alfa = unidade_de_teste('CRAS Alfa')
         beta = unidade_de_teste('CRAS Beta')
         self.client.post(reverse('unidades:trocar'), {'unidade': beta.pk})  # trocou em outra aba
-        envio = {'nome': 'Maria', 'tipo_fila': 'ADMINISTRATIVO'}
+        envio = {'nome': 'Maria', 'tipo_fila': 'ADMINISTRATIVO', 'sem_cpf': 'on'}
         resp = self.client.post(reverse('triagem:registrar'), {**envio, 'unidade_da_pagina': alfa.pk}, follow=True)
         self.assertContains(resp, 'Nada foi salvo')
         self.assertFalse(Atendimento.objects.exists())

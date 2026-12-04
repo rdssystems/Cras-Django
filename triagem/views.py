@@ -2,6 +2,7 @@ from datetime import date
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
@@ -9,6 +10,8 @@ from django.utils import timezone
 
 from atendimentos.models import RegistroAtendimento, motivos_da_unidade
 from cras.atualizacao import resposta_atualizavel, versao_de
+from cras.validadores import validar_cpf
+from pessoas.servicos import pessoa_do_cpf, somente_digitos
 
 from .forms import AtendimentoForm
 from .models import (
@@ -24,6 +27,7 @@ def registrar(request):
             atendimento = form.save(commit=False)
             atendimento.unidade = request.unidade
             atendimento.servidor_triagem = request.user
+            atendimento.pessoa = pessoa_do_cpf(request.unidade, atendimento.cpf, atendimento.nome)
             atendimento.save()
             if atendimento.status in STATUS_FILA:
                 fila = TipoFila(form.cleaned_data['tipo_fila']).label.lower()
@@ -143,6 +147,32 @@ def atendimento(request, pk):
 
 
 @login_required
+def informar_cpf(request, pk):
+    """Para quem chegou sem CPF (ou com CPF que não vale): informa o CPF na página do atendimento e vincula o atendido."""
+    if request.method != 'POST':
+        return redirect('triagem:filas')
+    atendimento = _atendimento_da_unidade(request, pk)
+    if atendimento.status not in STATUS_FILA:
+        return _ja_atendido(request, atendimento)
+    if not atendimento.em_atendimento or (atendimento.atendente_id != request.user.pk and not request.user.is_superuser):
+        messages.warning(request, 'Só quem está atendendo pode informar o CPF.')
+        return redirect('triagem:filas')
+    digitado = somente_digitos(request.POST.get('cpf', ''))
+    try:
+        if not digitado:
+            raise ValidationError('Informe o CPF.')
+        cpf = validar_cpf(digitado)
+    except ValidationError as erro:
+        messages.error(request, erro.messages[0])
+        return redirect('triagem:atendimento', pk=pk)
+    pessoa = pessoa_do_cpf(request.unidade, cpf, atendimento.nome)
+    Atendimento.objects.da_unidade(request.unidade).filter(pk=pk).update(cpf=cpf, pessoa=pessoa)
+    cadastrado = '' if pessoa.nome == atendimento.nome else f' (cadastrado(a) como {pessoa.nome})'
+    messages.success(request, f'CPF informado: {atendimento.nome} agora está no histórico dos atendidos{cadastrado}.')
+    return redirect('triagem:atendimento', pk=pk)
+
+
+@login_required
 def concluir(request, pk):
     """Grava o atendimento (tipo, motivos, observações) e tira a pessoa da fila."""
     if request.method != 'POST':
@@ -183,6 +213,7 @@ def concluir(request, pk):
             cpf=atendimento.cpf,
             hora_entrada=atendimento.hora_entrada,
             hora_atendimento=agora.time(),
+            pessoa=atendimento.pessoa,
             tipo_atendimento=tipo,
             motivo=RegistroAtendimento.juntar_motivos(
                 request.POST.getlist('motivo'), motivos_da_unidade(request.unidade),

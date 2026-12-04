@@ -48,6 +48,10 @@ class RegistroAtendimento(ModeloDaUnidade):
         on_delete=models.SET_NULL, null=True, blank=True, related_name='registros_atendimento'
     )
     responsavel_legado = models.CharField('Responsável (histórico)', max_length=200, blank=True)
+    pessoa = models.ForeignKey(
+        'pessoas.Pessoa', verbose_name='Atendido', on_delete=models.SET_NULL, null=True, blank=True,
+        editable=False,
+    )
     observacoes = models.TextField('Observações/Pendências', blank=True)
     atendimento_origem = models.ForeignKey(
         'triagem.Atendimento', verbose_name='Atendimento origem (triagem)',

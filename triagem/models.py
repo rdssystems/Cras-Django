@@ -59,6 +59,10 @@ class Atendimento(ModeloDaUnidade):
         on_delete=models.SET_NULL, null=True, blank=True, related_name='atendimentos_em_andamento'
     )
     iniciado_em = models.DateTimeField('Atendimento iniciado em', null=True, blank=True)
+    pessoa = models.ForeignKey(
+        'pessoas.Pessoa', verbose_name='Atendido', on_delete=models.SET_NULL, null=True, blank=True,
+        editable=False,
+    )
     criado_em = models.DateTimeField('Criado em', auto_now_add=True)
 
     class Meta:

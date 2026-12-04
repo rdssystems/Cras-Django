@@ -121,6 +121,14 @@ erDiagram
         string username
         string cargo "PSICOLOGO | ASSISTENTE_SOCIAL | COORDENADOR | TECNICO_ADMINISTRATIVO (Administrativo) | null"
     }
+    Pessoa {
+        string cpf "11 números; único por unidade (se não vazio)"
+        string nome
+    }
+    FalhaDeLogin {
+        string usuario "normalizado"
+        datetime quando
+    }
     Atendimento {
         int numero "sequencial por dia; único (data, numero)"
         date data
@@ -130,6 +138,7 @@ erDiagram
         time hora_atendimento
         string status "17 opções (ver seção 6)"
         user atendente "reserva: quem está atendendo agora (nulo = aguardando)"
+        pessoa pessoa "o atendido (opcional)"
         datetime iniciado_em
     }
     RegistroAtendimento {
@@ -238,6 +247,9 @@ Todas as views usam `@login_required` e filtram pela unidade atual (`request.uni
 | `/triagem/atendimento/<pk>/` | `triagem.atendimento` | `triagem/atendimento.html` | Página do atendimento: tipo, motivos e observações. Só de quem reservou e do administrador |
 | `/triagem/atendimento/<pk>/concluir/` | `triagem.concluir` | — (POST) | Marca como ATENDIDO e cria `RegistroAtendimento` |
 | `/triagem/atendimento/<pk>/devolver/` | `triagem.devolver` | — (POST) | Devolve à fila; Coordenador e administrador liberam o de outro |
+| `/triagem/atendimento/<pk>/cpf/` | `triagem.informar_cpf` | — (POST) | Informa o CPF de quem veio sem ele e vincula o atendido (só quem atende e o administrador) |
+| `/atendidos/buscar/?cpf=` | `pessoas.buscar` | — (JSON) | Nome de quem já foi atendido na unidade com esse CPF |
+| `/atendimentos/<pk>/excluir/` | `atendimentos.excluir` | — (POST) | Exclui o registro de atendimento (só administrador); o `/admin/` guarda quem apagou |
 | `/atendimentos/motivos/` e `<pk>/remover/` | `atendimentos.motivos`, `motivo_remover` | `atendimentos/motivos.html` | Motivos da unidade em uso: criar e remover (só administrador do sistema) |
 | `/triagem/controle/?data=` | `triagem.controle` | `triagem/controle.html`, `_controle.html` | Tabela do dia (equivale à aba CONTROLE DIÁRIO). Atualiza sozinho a cada 10 s quando a data é hoje |
 | `/triagem/controle/atualizar/?data=` | `triagem.controle_atualizar` | `triagem/_controle.html` | JSON da atualização automática do Controle |
@@ -410,7 +422,7 @@ A seção *Histórico administrativo* (5 gráficos) foi removida em 27/11/2026.
 
 > Em 23/11/2026 o banco recebeu a demonstração do `demo_triagens`: cerca de 950 triagens e 670 registros de atendimento fictícios, além dos números acima. Para voltar ao estado real: `python manage.py demo_triagens --remover`.
 
-Testes: `python manage.py test` → **189 testes, 188 passando** em 04/12/2026 (a falha é a das filas no Painel; ver CLAUDE.md). Ficam no `tests.py` de cada app, mais [unidades/tests_isolamento.py](unidades/tests_isolamento.py).
+Testes: `python manage.py test` → **265 testes, 264 passando** em 04/12/2026 (a falha é a das filas no Painel; ver CLAUDE.md). Ficam no `tests.py` de cada app, mais [unidades/tests_isolamento.py](unidades/tests_isolamento.py), [cras/tests_backup.py](cras/tests_backup.py) e [usuarios/tests_login.py](usuarios/tests_login.py).
 
 > Desde 01/12/2026 o banco local está migrado para multiunidade: todos os registros são do *CRAS Morumbi*.
 

@@ -64,6 +64,10 @@ class IsencaoDmae(ModeloDaUnidade):
     parecer_social = models.TextField('Parecer social', blank=True)
 
     resultado = models.CharField('Deferido/Indeferido', max_length=15, choices=Resultado.choices, blank=True)
+    pessoa = models.ForeignKey(
+        'pessoas.Pessoa', verbose_name='Atendido', on_delete=models.SET_NULL, null=True, blank=True,
+        editable=False,
+    )
     servidor = models.ForeignKey(
         settings.AUTH_USER_MODEL, verbose_name='Servidor',
         on_delete=models.SET_NULL, null=True, blank=True, related_name='isencoes_dmae'

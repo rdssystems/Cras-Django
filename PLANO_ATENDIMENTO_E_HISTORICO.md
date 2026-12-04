@@ -1,6 +1,6 @@
 # Plano de implementação: atendimento em tela própria, histórico do atendido e visitas
 
-> **Situação (04/12/2026): decisões respondidas; etapas 1 e 2 prontas e publicadas na VPS (04/12/2026). As etapas 3 a 7 estão por fazer.**
+> **Situação (04/12/2026): decisões respondidas; etapas 1, 2 e 3 prontas e publicadas na VPS. As etapas 4 a 7 estão por fazer.**
 
 ## 1. Ordem de execução
 
@@ -69,7 +69,7 @@ Por que essa ordem:
 - **Atendimento esquecido:** fica visível "há 25 min" na lista. O atendente devolve; o Coordenador ou o administrador podem liberar (decisão 3).
 - **Fica reservado o espaço** para os atalhos das fichas (etapa 5).
 
-### Etapa 3: O atendido (cadastro por CPF)
+### Etapa 3: O atendido (cadastro por CPF) (feita e publicada em 04/12/2026)
 
 - **Novo modelo `Pessoa`** (o atendido): unidade, CPF e nome. Um CPF por unidade, sem repetição. Continua o **isolamento total** entre unidades: o histórico de uma não aparece na outra.
 - **Vínculo:** campo `pessoa` (opcional) em atendimentos, registros de atendimento, DSF, Isenção DMAE e PRÓ-PÃO. A certidão entra no histórico pelo atendimento de origem, porque o CPF da ficha é de quem consta no registro civil, e não de quem pediu.

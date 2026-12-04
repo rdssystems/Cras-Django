@@ -35,7 +35,7 @@ PAGINAS_COM_NOMES = [
 # Páginas e ações sobre um registro: rota -> chave em `registros`.
 DE_UM_REGISTRO = {
     'triagem:atender': 'na_fila', 'triagem:atendimento': 'na_fila', 'triagem:concluir': 'na_fila',
-    'triagem:devolver': 'na_fila', 'certidoes:editar': 'certidao', 'dsf:editar': 'dsf',
+    'triagem:devolver': 'na_fila', 'triagem:informar_cpf': 'na_fila', 'certidoes:editar': 'certidao', 'dsf:editar': 'dsf',
     'dmae:editar': 'dmae', 'propao:editar': 'propao',
 }
 # Contas e unidades: só o administrador do sistema (conferido em usuarios/tests.py e unidades/tests.py).
@@ -45,7 +45,9 @@ SO_ADMINISTRADOR = [
     'atendimentos:motivos', 'atendimentos:motivo_remover', 'atendimentos:excluir',
 ]
 # Só aceitam POST: o GET apenas devolve para a lista, sem consultar nada.
-SO_POST = ['triagem:atender', 'triagem:concluir', 'triagem:devolver']
+SO_POST = ['triagem:atender', 'triagem:concluir', 'triagem:devolver', 'triagem:informar_cpf']
+# Respondem JSON sobre um parâmetro; o isolamento é conferido em pessoas/tests.py (BuscarPorCpfTests).
+COM_PARAMETRO = ['pessoas:buscar']
 SEM_DADOS_DE_UNIDADE = ['login', 'logout']
 
 
@@ -100,7 +102,7 @@ class IsolamentoTests(TestCase):
             yield usuario
 
     def test_toda_rota_do_sistema_esta_classificada(self):
-        classificadas = [*PAGINAS, *DE_UM_REGISTRO, *SO_ADMINISTRADOR, *SEM_DADOS_DE_UNIDADE]
+        classificadas = [*PAGINAS, *DE_UM_REGISTRO, *SO_ADMINISTRADOR, *COM_PARAMETRO, *SEM_DADOS_DE_UNIDADE]
         self.assertEqual(sorted(set(rotas_do_sistema())), sorted(classificadas))
 
     def test_nenhuma_pagina_mostra_dados_de_outra_unidade(self):
@@ -172,7 +174,7 @@ class IsolamentoTests(TestCase):
             return {f'{p}-{campo}': valor for p in prefixos for campo, valor in vazio.items()}
 
         envios = [
-            (Atendimento, 'triagem:registrar', {'nome': 'Novo', 'tipo_fila': 'ADMINISTRATIVO'}),
+            (Atendimento, 'triagem:registrar', {'nome': 'Novo', 'tipo_fila': 'ADMINISTRATIVO', 'sem_cpf': 'on'}),
             (Certidao, 'certidoes:criar', {
                 'data_solicitacao': hoje, 'certidao_nascimento': 'on', 'de_quem': 'Novo', 'quem_solicitou': 'Novo',
             }),

@@ -13,6 +13,7 @@
             {% for erro in form.non_field_errors %}<div class="alerta alerta-erro">{{ erro }}</div>{% endfor %}
             {% include '_campo.html' with campo=form.nome %}
             {% include '_campo.html' with campo=form.cpf %}
+            {% include '_campo.html' with campo=form.sem_cpf %}
 
             <fieldset class="campo campo-grupo{% if form.tipo_fila.errors %} com-erro{% endif %}">
                 <legend>{{ form.tipo_fila.label }} <span class="obrigatorio">*</span></legend>
@@ -43,10 +44,31 @@
 
 {% block scripts %}
 <script>
-document.querySelectorAll('[data-cpf]').forEach(function (campo) {
-    campo.addEventListener('input', function () {
-        campo.value = campo.value.replace(/\D/g, '').slice(0, 11);
+(function () {
+    var cpf = document.getElementById('id_cpf');
+    var nome = document.getElementById('id_nome');
+    var semCpf = document.getElementById('id_sem_cpf');
+    var urlDaBusca = '{% url "pessoas:buscar" %}';
+
+    function ajustar() {
+        if (semCpf.checked) cpf.value = '';
+        cpf.disabled = semCpf.checked;
+    }
+    semCpf.addEventListener('change', ajustar);
+    ajustar();
+
+    // Com os 11 números, procura quem já foi atendido na unidade e completa o nome se ainda estiver em branco.
+    function buscarNome() {
+        fetch(urlDaBusca + '?cpf=' + encodeURIComponent(cpf.value), {
+            credentials: 'same-origin', headers: { 'Accept': 'application/json' }
+        }).then(function (r) { return r.ok ? r.json() : {}; }).then(function (dados) {
+            if (dados.encontrado && !nome.value.trim()) nome.value = dados.nome;
+        }).catch(function () {});
+    }
+    cpf.addEventListener('input', function () {
+        cpf.value = cpf.value.replace(/\D/g, '').slice(0, 11);
+        if (cpf.value.length === 11) buscarNome();
     });
-});
+})();
 </script>
 {% endblock %}

@@ -750,7 +750,7 @@ class TriagemFilaEPrioridadeTests(TestCase):
         self.url = reverse('triagem:registrar')
 
     def registrar(self, **dados):
-        return self.client.post(self.url, {'nome': 'Ana', 'cpf': '', **dados}, follow=True)
+        return self.client.post(self.url, {'nome': 'Ana', 'cpf': '', 'sem_cpf': 'on', **dados}, follow=True)
 
     def test_fila_e_prioridade_viram_o_status_da_planilha(self):
         casos = [

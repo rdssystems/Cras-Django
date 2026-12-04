@@ -22,4 +22,5 @@ urlpatterns = [
     path('tap/', include('tap.urls')),
     path('usuarios/', include('usuarios.urls')),
     path('unidades/', include('unidades.urls')),
+    path('atendidos/', include('pessoas.urls')),
 ]

@@ -16,6 +16,7 @@ class AtendimentoForm(forms.ModelForm):
         label='Prioridade', choices=PRIORIDADES, required=False,
         widget=forms.Select(attrs={'class': 'form-select'}),
     )
+    sem_cpf = forms.BooleanField(label='Pessoa sem CPF', required=False)
     resolvido_na_triagem = forms.BooleanField(
         label='Orientações Realizadas na triagem (não entra na fila)', required=False,
     )
@@ -38,6 +39,13 @@ class AtendimentoForm(forms.ModelForm):
 
     def clean_cpf(self):
         return validar_cpf(self.cleaned_data.get('cpf', '').strip())
+
+    def clean(self):
+        dados = super().clean()
+        # O CPF é o que liga a pessoa ao histórico: só fica sem ele se a recepção disser que a pessoa não tem.
+        if 'cpf' not in self.errors and not dados.get('cpf') and not dados.get('sem_cpf'):
+            self.add_error('cpf', 'Informe o CPF ou marque "Pessoa sem CPF".')
+        return dados
 
     def save(self, commit=True):
         atendimento = super().save(commit=False)

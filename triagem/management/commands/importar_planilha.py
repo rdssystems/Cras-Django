@@ -10,6 +10,7 @@ from django.db import transaction
 from atendimentos.models import RegistroAtendimento
 from certidoes.models import Certidao
 from dsf.models import Dsf
+from pessoas.servicos import cpf_limpo, pessoa_do_cpf
 from triagem.models import Atendimento
 from unidades.comandos import unidade_do_comando
 
@@ -137,11 +138,13 @@ class Command(BaseCommand):
             if not data:
                 sem_data += 1
                 continue
+            cpf = texto(linha[3]) if len(linha) > 3 else ''
             Atendimento.objects.create(
                 unidade=self.unidade,
                 data=data,
                 nome=nome,
-                cpf=texto(linha[3]) if len(linha) > 3 else '',
+                pessoa=pessoa_do_cpf(self.unidade, cpf, nome),
+                cpf=cpf_limpo(cpf) or cpf,
                 hora_entrada=parse_hora(linha[4]) if len(linha) > 4 else None,
                 hora_atendimento=parse_hora(linha[5]) if len(linha) > 5 else None,
                 status=(texto(linha[6]) or 'AGUARDANDO ATENDIMENTO') if len(linha) > 6 else 'AGUARDANDO ATENDIMENTO',
@@ -161,11 +164,13 @@ class Command(BaseCommand):
             if not nome or not data:
                 ignorados += 1
                 continue
+            cpf = texto(linha[2]) if len(linha) > 2 else ''
             RegistroAtendimento.objects.create(
                 unidade=self.unidade,
                 data=data,
                 nome=nome,
-                cpf=texto(linha[2]) if len(linha) > 2 else '',
+                pessoa=pessoa_do_cpf(self.unidade, cpf, nome),
+                cpf=cpf_limpo(cpf) or cpf,
                 hora_entrada=parse_hora(linha[3]) if len(linha) > 3 else None,
                 hora_atendimento=parse_hora(linha[4]) if len(linha) > 4 else None,
                 tipo_atendimento=(texto(linha[5]) or 'OUTRO') if len(linha) > 5 else 'OUTRO',

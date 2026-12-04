@@ -25,7 +25,7 @@ class IsencaoDmaeForm(forms.ModelForm):
     class Meta:
         model = IsencaoDmae
         formfield_callback = campo_do_modelo(OPCOES_DE_MARCAR)
-        exclude = ['unidade', 'resultado', 'servidor']
+        exclude = ['unidade', 'pessoa', 'resultado', 'servidor']
         labels = {'solicitacao': 'Tipo de solicitação'}
         widgets = {'parecer_social': forms.Textarea(attrs={'rows': 6, 'aria-label': 'Parecer social'})}
 
