@@ -75,6 +75,8 @@ INSTALLED_APPS = [
 ]
 
 AUTH_USER_MODEL = 'usuarios.Usuario'
+# Igual ao padrão, mas bloqueia o login depois de 5 senhas erradas em 15 minutos (usuarios/limite.py).
+AUTHENTICATION_BACKENDS = ['usuarios.backends.ModelBackendComLimite']
 LOGIN_URL = 'login'
 LOGIN_REDIRECT_URL = 'inicio'
 LOGOUT_REDIRECT_URL = 'login'

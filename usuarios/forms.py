@@ -1,8 +1,10 @@
 from django import forms
-from django.contrib.auth.forms import UserCreationForm
+from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 from django.db.models import Q
 
 from unidades.models import Unidade
+
+from .limite import bloqueado_ate, minutos_restantes
 
 from .models import Usuario
 
@@ -95,3 +97,22 @@ class UsuarioEditarForm(forms.ModelForm):
         if commit:
             usuario.save()
         return usuario
+
+
+class LoginComLimite(AuthenticationForm):
+    """Tela de login: depois de 5 senhas erradas em 15 minutos, avisa quanto falta para tentar de novo."""
+
+    error_messages = {
+        **AuthenticationForm.error_messages,
+        'invalid_login': 'Usuário ou senha inválidos.',
+        'bloqueado': 'Muitas tentativas. Aguarde %(minutos)d minuto(s) para tentar de novo.',
+    }
+
+    def clean(self):
+        usuario = self.cleaned_data.get('username')
+        ate = bloqueado_ate(usuario) if usuario else None
+        if ate:
+            raise forms.ValidationError(
+                self.error_messages['bloqueado'], code='bloqueado', params={'minutos': minutos_restantes(ate)},
+            )
+        return super().clean()

@@ -1,5 +1,6 @@
 from django.contrib.auth.models import AbstractUser
 from django.db import models
+from django.utils import timezone
 
 
 class Usuario(AbstractUser):
@@ -30,3 +31,19 @@ class Usuario(AbstractUser):
         if self.cargo:
             return self.get_cargo_display()
         return 'Administrador' if self.is_superuser else 'Servidor'
+
+
+class FalhaDeLogin(models.Model):
+    """Senha errada no login. Cinco em 15 minutos para o mesmo usuário bloqueiam o login dele (usuarios/limite.py)."""
+
+    usuario = models.CharField('Usuário digitado', max_length=150, db_index=True)
+    ip = models.GenericIPAddressField('Endereço', null=True, blank=True)
+    quando = models.DateTimeField('Quando', default=timezone.now, db_index=True)
+
+    class Meta:
+        ordering = ['-quando']
+        verbose_name = 'Tentativa de login que falhou'
+        verbose_name_plural = 'Tentativas de login que falharam'
+
+    def __str__(self):
+        return f'{self.usuario} em {self.quando:%d/%m/%Y %H:%M:%S}'
