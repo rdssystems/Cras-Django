@@ -34,14 +34,18 @@ PAGINAS_COM_NOMES = [
 ]
 # Páginas e ações sobre um registro: rota -> chave em `registros`.
 DE_UM_REGISTRO = {
-    'triagem:atender': 'na_fila', 'certidoes:editar': 'certidao', 'dsf:editar': 'dsf',
+    'triagem:atender': 'na_fila', 'triagem:atendimento': 'na_fila', 'triagem:concluir': 'na_fila',
+    'triagem:devolver': 'na_fila', 'certidoes:editar': 'certidao', 'dsf:editar': 'dsf',
     'dmae:editar': 'dmae', 'propao:editar': 'propao',
 }
 # Contas e unidades: só o administrador do sistema (conferido em usuarios/tests.py e unidades/tests.py).
 SO_ADMINISTRADOR = [
     'usuarios:lista', 'usuarios:criar', 'usuarios:editar', 'usuarios:senha', 'usuarios:alternar_ativo',
     'unidades:lista', 'unidades:criar', 'unidades:editar', 'unidades:trocar',
+    'atendimentos:motivos', 'atendimentos:motivo_remover',
 ]
+# Só aceitam POST: o GET apenas devolve para a lista, sem consultar nada.
+SO_POST = ['triagem:atender', 'triagem:concluir', 'triagem:devolver']
 SEM_DADOS_DE_UNIDADE = ['login', 'logout']
 
 
@@ -152,7 +156,7 @@ class IsolamentoTests(TestCase):
             for rota, chave in DE_UM_REGISTRO.items():
                 url = reverse(rota, args=[self.de_b[chave].pk])
                 with self.subTest(usuario=usuario.username, rota=rota):
-                    if rota != 'triagem:atender':  # o Atender só aceita POST
+                    if rota not in SO_POST:
                         self.assertEqual(self.client.get(url).status_code, 404)
                     resp = self.client.post(url, {'nome': 'INVASOR', 'tipo_atendimento': 'OUTRO'})
                     self.assertEqual(resp.status_code, 404)
@@ -207,7 +211,8 @@ class IsolamentoTests(TestCase):
     def test_atender_grava_o_registro_na_unidade_da_triagem(self):
         self.client.force_login(self.servidor_a)
         pessoa = self.de_a['na_fila']
-        self.client.post(reverse('triagem:atender', args=[pessoa.pk]), {'tipo_atendimento': 'OUTRO'})
+        self.client.post(reverse('triagem:atender', args=[pessoa.pk]))
+        self.client.post(reverse('triagem:concluir', args=[pessoa.pk]), {'tipo_atendimento': 'ATENDIMENTO ADMINISTRATIVO'})
         self.assertEqual(RegistroAtendimento.objects.get(atendimento_origem=pessoa).unidade, self.a)
 
     def test_sem_unidade_o_filtro_nao_devolve_nada(self):

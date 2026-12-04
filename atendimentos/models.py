@@ -12,15 +12,18 @@ class RegistroAtendimento(ModeloDaUnidade):
         ORIENTACAO = 'ORIENTAÇÃO', 'ORIENTAÇÃO'
         OUTRO = 'OUTRO', 'OUTRO'
 
-    MOTIVOS = [
+    # Só estes dois tipos são oferecidos ao atender (04/12/2026). ORIENTAÇÃO e OUTRO continuam em `Tipo`
+    # apenas para exibir os registros antigos.
+    TIPOS_OFERECIDOS = (Tipo.ADMINISTRATIVO, Tipo.PSICOSSOCIAL)
+
+    # Lista inicial de motivos de cada unidade (depois, o administrador do sistema edita pela tela).
+    MOTIVOS_PADRAO = [
         'ATUALIZAÇÃO CADASTRAL - CADÚNICO',
         'CADASTRO NOVO - CADÚNICO',
         'DMAE',
         'CERTIDÃO DE NASCIMENTO',
         'ORIENTAÇÃO',
-        'SEGUNDA VIA RG',
         'CERTIDÃO DE CASAMENTO',
-        'PSICOSSOCIAL',
         'FOLHA RESUMO',
         'SOLICITAÇÃO DE CESTA BÁSICA',  # era "CESTA BÁSICA" (renomeado em 26/11/2026, migração 0005)
         'CERTIDÃO DE ÓBITO',
@@ -63,10 +66,10 @@ class RegistroAtendimento(ModeloDaUnidade):
     SEPARADOR_MOTIVOS = '; '
 
     @classmethod
-    def juntar_motivos(cls, escolhidos):
-        """Só aceita motivos da lista oficial, na ordem da lista (a ordem dos cliques não importa)."""
+    def juntar_motivos(cls, escolhidos, validos):
+        """Só aceita motivos da lista da unidade (`validos`), na ordem dela; a ordem dos cliques não importa."""
         escolhidos = set(escolhidos)
-        return cls.SEPARADOR_MOTIVOS.join(m for m in cls.MOTIVOS if m in escolhidos)
+        return cls.SEPARADOR_MOTIVOS.join(m for m in validos if m in escolhidos)
 
     @property
     def motivos(self):
@@ -76,3 +79,35 @@ class RegistroAtendimento(ModeloDaUnidade):
     @property
     def responsavel_nome(self):
         return str(self.responsavel) if self.responsavel_id else self.responsavel_legado
+
+
+class MotivoDoAtendimento(ModeloDaUnidade):
+    """Motivo que pode ser marcado ao atender. Cada unidade tem a sua lista (tela do administrador)."""
+
+    nome = models.CharField('Motivo', max_length=100)
+
+    class Meta:
+        ordering = ['id']
+        verbose_name = 'Motivo do atendimento'
+        verbose_name_plural = 'Motivos do atendimento'
+        constraints = [
+            models.UniqueConstraint(fields=['unidade', 'nome'], name='motivo_unico_por_unidade'),
+        ]
+
+    def __str__(self):
+        return self.nome
+
+
+def motivos_da_unidade(unidade):
+    """Nomes dos motivos na ordem de criação, com OUTRO sempre por último."""
+    motivos = MotivoDoAtendimento.objects.da_unidade(unidade)
+    return [m.nome for m in sorted(motivos, key=lambda m: (m.nome == 'OUTRO', m.pk))]
+
+
+def semear_motivos(unidade):
+    """Dá à unidade a lista inicial de motivos, se ela ainda não tiver nenhum."""
+    if MotivoDoAtendimento.objects.da_unidade(unidade).exists():
+        return
+    MotivoDoAtendimento.objects.bulk_create(
+        MotivoDoAtendimento(unidade=unidade, nome=nome) for nome in RegistroAtendimento.MOTIVOS_PADRAO
+    )

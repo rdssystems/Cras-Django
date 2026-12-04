@@ -6,6 +6,8 @@ class Usuario(AbstractUser):
     class Cargo(models.TextChoices):
         ASSISTENTE_SOCIAL = 'ASSISTENTE_SOCIAL', 'Assistente Social'
         PSICOLOGO = 'PSICOLOGO', 'Psicólogo(a)'
+        # Volta em 04/12/2026: acesso a tudo, só na unidade dele (permissões finas virão depois).
+        COORDENADOR = 'COORDENADOR', 'Coordenador(a)'
         # O valor guardado continua TECNICO_ADMINISTRATIVO (contas já existentes); na tela é "Administrativo".
         TECNICO_ADMINISTRATIVO = 'TECNICO_ADMINISTRATIVO', 'Administrativo'
 

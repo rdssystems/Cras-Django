@@ -55,7 +55,7 @@
                     <td>{{ a.cpf|default:'—' }}</td>
                     <td>{{ a.hora_entrada|time:'H:i' }}</td>
                     <td>{{ a.hora_atendimento|time:'H:i'|default:'—' }}</td>
-                    <td><span class="badge-pill {{ a.status|status_classe }}">{{ a.get_status_display }}</span></td>
+                    <td>{% if a.em_atendimento %}<span class="badge-pill badge-azul"><span class="dot"></span>Em atendimento · {{ a.atendente }}</span>{% else %}<span class="badge-pill {{ a.status|status_classe }}">{{ a.get_status_display }}</span>{% endif %}</td>
                     <td>{{ a.servidor_triagem|default:'—' }}</td>
                     <td>{{ a.servidor1|default:'—' }}</td>
                     <td>{{ a.servidor2|default:'—' }}</td>

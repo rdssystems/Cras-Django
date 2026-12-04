@@ -160,8 +160,9 @@ class QuemPreencheODsfTests(TestCase):
         )
         self.editar = reverse('dsf:editar', args=[self.dsf.pk])
 
-    def test_assistente_social_psicologo_e_administrador_preenchem(self):
-        contas = (usuario('as'), usuario('psi', 'PSICOLOGO'), usuario('root', None, is_superuser=True))
+    def test_assistente_social_psicologo_coordenador_e_administrador_preenchem(self):
+        contas = (usuario('as'), usuario('psi', 'PSICOLOGO'), usuario('coord', 'COORDENADOR'),
+                  usuario('root', None, is_superuser=True))
         for conta in contas:
             self.client.force_login(conta)
             lista = self.client.get(reverse('dsf:lista'))

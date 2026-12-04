@@ -1,13 +1,15 @@
 from datetime import timedelta
+from importlib import import_module
 
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from triagem.models import Atendimento
 from unidades.testing import unidade_de_teste
 from usuarios.models import Usuario
 
-from .models import RegistroAtendimento
+from .models import MotivoDoAtendimento, RegistroAtendimento, motivos_da_unidade
 
 
 def registrar(quantos, dia, nome='Pessoa', unidade=None):
@@ -84,3 +86,119 @@ class ListaDeAtendimentosTests(TestCase):
     def test_administrador_sem_marcar_ve_so_um_dia(self):
         registrar(5, self.ontem, 'Ontem')
         self.assertContains(self.abrir(self.admin), '0 registros')
+
+
+class MotivosDoAtendimentoTests(TestCase):
+    """Cada unidade tem a sua lista de motivos; só o administrador do sistema mexe nela."""
+
+    def setUp(self):
+        self.alfa = unidade_de_teste('CRAS Alfa')
+        self.beta = unidade_de_teste('CRAS Beta')
+        self.admin = Usuario.objects.create_superuser('chefe', password='x')
+        self.servidor = Usuario.objects.create_user('tec', password='x', unidade=self.alfa, cargo='PSICOLOGO')
+        self.url = reverse('atendimentos:motivos')
+
+    def entrar_como_admin_na(self, unidade):
+        self.client.force_login(self.admin)
+        self.client.post(reverse('unidades:trocar'), {'unidade': unidade.pk})
+
+    def test_unidade_nova_ja_nasce_com_a_lista_inicial_sem_os_motivos_retirados(self):
+        nomes = motivos_da_unidade(self.alfa)
+        self.assertEqual(set(nomes), set(RegistroAtendimento.MOTIVOS_PADRAO))
+        self.assertEqual(nomes[-1], 'OUTRO')
+        for retirado in ('PSICOSSOCIAL', 'SEGUNDA VIA RG'):
+            self.assertNotIn(retirado, nomes)
+        self.assertEqual(motivos_da_unidade(self.beta), nomes)
+
+    def test_a_lista_da_migracao_e_a_lista_padrao_do_modelo(self):
+        migracao = import_module('atendimentos.migrations.0009_motivos_iniciais_das_unidades')
+        self.assertEqual(migracao.MOTIVOS_INICIAIS, RegistroAtendimento.MOTIVOS_PADRAO)
+
+    def test_outro_fica_sempre_por_ultimo_mesmo_com_motivo_novo(self):
+        MotivoDoAtendimento.objects.create(unidade=self.alfa, nome='AUXÍLIO NATALIDADE')
+        nomes = motivos_da_unidade(self.alfa)
+        self.assertEqual(nomes[-2:], ['AUXÍLIO NATALIDADE', 'OUTRO'])
+
+    def test_juntar_motivos_segue_a_ordem_da_lista_e_ignora_o_que_nao_existe(self):
+        validos = ['DMAE', 'PRÓ-PÃO', 'OUTRO']
+        self.assertEqual(RegistroAtendimento.juntar_motivos(['OUTRO', 'INVENTADO', 'DMAE'], validos), 'DMAE; OUTRO')
+
+    def test_so_o_administrador_do_sistema_abre_a_tela(self):
+        self.client.force_login(self.servidor)
+        self.assertRedirects(self.client.get(self.url), reverse('inicio'))
+        self.assertEqual(self.client.post(self.url, {'nome': 'NOVO'}).status_code, 302)
+        self.assertFalse(MotivoDoAtendimento.objects.filter(nome='NOVO').exists())
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.get(self.url).status_code, 200)
+
+    def test_administrador_cria_um_motivo_em_maiusculas_e_sem_espacos_a_mais(self):
+        self.entrar_como_admin_na(self.alfa)
+        resp = self.client.post(self.url, {'nome': '  carteira   do trabalho '}, follow=True)
+        self.assertContains(resp, 'Motivo CARTEIRA DO TRABALHO adicionado.')
+        self.assertIn('CARTEIRA DO TRABALHO', motivos_da_unidade(self.alfa))
+        self.assertNotIn('CARTEIRA DO TRABALHO', motivos_da_unidade(self.beta))  # é só da unidade escolhida
+
+    def test_motivo_repetido_e_recusado_sem_diferenciar_maiusculas(self):
+        self.entrar_como_admin_na(self.alfa)
+        resp = self.client.post(self.url, {'nome': 'dmae'})
+        self.assertContains(resp, 'Esse motivo já está na lista.')
+        self.assertEqual(MotivoDoAtendimento.objects.da_unidade(self.alfa).filter(nome='DMAE').count(), 1)
+
+    def test_mesmo_motivo_pode_existir_em_unidades_diferentes(self):
+        MotivoDoAtendimento.objects.da_unidade(self.beta).filter(nome='PRÓ-PÃO').delete()
+        self.entrar_como_admin_na(self.beta)
+        self.client.post(self.url, {'nome': 'PRÓ-PÃO'})
+        self.assertIn('PRÓ-PÃO', motivos_da_unidade(self.beta))
+
+    def test_remover_tira_da_lista_e_nao_mexe_no_historico(self):
+        registro = RegistroAtendimento.objects.create(unidade=self.alfa, nome='Ana', motivo='DMAE; SEGUNDA VIA RG')
+        self.entrar_como_admin_na(self.alfa)
+        motivo = MotivoDoAtendimento.objects.get(unidade=self.alfa, nome='DMAE')
+        resp = self.client.post(reverse('atendimentos:motivo_remover', args=[motivo.pk]), follow=True)
+        self.assertContains(resp, 'Motivo DMAE removido.')
+        self.assertNotIn('DMAE', motivos_da_unidade(self.alfa))
+        self.assertIn('DMAE', motivos_da_unidade(self.beta))
+        registro.refresh_from_db()
+        self.assertEqual(registro.motivos, ['DMAE', 'SEGUNDA VIA RG'])  # o texto antigo continua como estava
+
+    def test_nao_remove_motivo_de_outra_unidade(self):
+        alheio = MotivoDoAtendimento.objects.get(unidade=self.beta, nome='DMAE')
+        self.entrar_como_admin_na(self.alfa)
+        self.assertEqual(self.client.post(reverse('atendimentos:motivo_remover', args=[alheio.pk])).status_code, 404)
+        self.assertTrue(MotivoDoAtendimento.objects.filter(pk=alheio.pk).exists())
+        self.assertEqual(self.client.get(reverse('atendimentos:motivo_remover', args=[alheio.pk])).status_code, 405)
+
+    def test_tela_lista_so_os_motivos_da_unidade_em_uso(self):
+        MotivoDoAtendimento.objects.create(unidade=self.beta, nome='SÓ DA BETA')
+        self.entrar_como_admin_na(self.alfa)
+        resp = self.client.get(self.url)
+        self.assertContains(resp, 'CRAS Alfa')
+        self.assertNotContains(resp, 'SÓ DA BETA')
+
+    def test_a_pagina_do_atendimento_usa_a_lista_da_unidade_do_servidor(self):
+        MotivoDoAtendimento.objects.create(unidade=self.beta, nome='SÓ DA BETA')
+        MotivoDoAtendimento.objects.get(unidade=self.alfa, nome='DMAE').delete()
+        pessoa = Atendimento.objects.create(unidade=self.alfa, nome='Maria')
+        self.client.force_login(self.servidor)
+        self.client.post(reverse('triagem:atender', args=[pessoa.pk]))
+        resp = self.client.get(reverse('triagem:atendimento', args=[pessoa.pk]))
+        self.assertNotContains(resp, 'SÓ DA BETA')
+        self.assertNotContains(resp, 'name="motivo" value="DMAE"')
+        self.assertContains(resp, 'name="motivo" value="PRÓ-PÃO"')
+        # um motivo que não está mais na lista é descartado ao concluir
+        self.client.post(reverse('triagem:concluir', args=[pessoa.pk]), {
+            'tipo_atendimento': 'ATENDIMENTO ADMINISTRATIVO', 'motivo': ['DMAE', 'PRÓ-PÃO'],
+        })
+        self.assertEqual(RegistroAtendimento.objects.get().motivos, ['PRÓ-PÃO'])
+
+
+class TiposAntigosTests(TestCase):
+    def test_registros_antigos_com_orientacao_e_outro_continuam_legiveis(self):
+        unidade = unidade_de_teste()
+        for tipo in ('ORIENTAÇÃO', 'OUTRO'):
+            registro = RegistroAtendimento.objects.create(unidade=unidade, nome='Ana', tipo_atendimento=tipo)
+            self.assertEqual(registro.get_tipo_atendimento_display(), tipo)
+        self.assertEqual(
+            [t.value for t in RegistroAtendimento.TIPOS_OFERECIDOS],
+            ['ATENDIMENTO ADMINISTRATIVO', 'ATENDIMENTO PSICOSSOCIAL'],
+        )

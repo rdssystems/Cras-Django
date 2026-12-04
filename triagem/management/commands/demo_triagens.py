@@ -54,13 +54,12 @@ FILAS = [
 ]
 HORAS_DE_CHEGADA = [(7, 6), (8, 22), (9, 18), (10, 12), (11, 8), (12, 3), (13, 10), (14, 9), (15, 6), (16, 3)]
 TRIAGENS_POR_DIA_DA_SEMANA = {0: 62, 1: 50, 2: 48, 3: 46, 4: 38}  # segunda é o dia mais cheio
-TIPOS_ADMINISTRATIVOS = [(T.ADMINISTRATIVO, 80), (T.ORIENTACAO, 14), (T.OUTRO, 6)]
 MOTIVOS = [
     ('ATUALIZAÇÃO CADASTRAL - CADÚNICO', 40), ('CADASTRO NOVO - CADÚNICO', 18), ('ORIENTAÇÃO', 8),
     ('SOLICITAÇÃO DE CESTA BÁSICA', 7), ('DMAE', 6), ('FOLHA RESUMO', 6), ('CERTIDÃO DE NASCIMENTO', 5),
     ('ORIENTAÇÃO BPC', 4), ('CARTEIRINHA DO IDOSO', 3), ('ORIENTAÇÕES PASSE LIVRE', 2),
     ('SOLICITAÇÃO DE CADASTRO EM DOMICÍLIO', 2), ('PRÓ-PÃO', 2),
-    ('SEGUNDA VIA RG', 4), ('OUTRO', 3), ('CERTIDÃO DE CASAMENTO', 2), ('CERTIDÃO DE ÓBITO', 1),
+    ('OUTRO', 3), ('CERTIDÃO DE CASAMENTO', 2), ('CERTIDÃO DE ÓBITO', 1),
 ]
 
 NOMES = [
@@ -243,16 +242,15 @@ class Command(BaseCommand):
                           datetime.combine(entrada.date(), time(23, 59)))
         psicossocial = fila in STATUS_PSICOSSOCIAL
         if psicossocial:
-            tipo, motivo = T.PSICOSSOCIAL, 'PSICOSSOCIAL'
+            tipo, motivo = T.PSICOSSOCIAL, 'ORIENTAÇÃO'
             servidor = self.rng.choice(self.servidores['psicossocial'])
         else:
-            tipo = self.sortear(TIPOS_ADMINISTRATIVOS)
-            if tipo == T.ORIENTACAO:
-                motivo = 'ORIENTAÇÃO'
-            else:
-                # Um em cada cinco resolve mais de uma coisa no mesmo atendimento.
-                quantos = 2 if self.rng.random() < 0.2 else 1
-                motivo = RegistroAtendimento.juntar_motivos(self.sortear(MOTIVOS) for _ in range(quantos))
+            tipo = T.ADMINISTRATIVO
+            # Um em cada cinco resolve mais de uma coisa no mesmo atendimento.
+            quantos = 2 if self.rng.random() < 0.2 else 1
+            motivo = RegistroAtendimento.juntar_motivos(
+                (self.sortear(MOTIVOS) for _ in range(quantos)), RegistroAtendimento.MOTIVOS_PADRAO,
+            )
             servidor = self.rng.choice(self.servidores['administrativo'])
 
         triagem.status = S.ATENDIDO

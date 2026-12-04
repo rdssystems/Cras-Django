@@ -7,11 +7,13 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.utils import timezone
 
-from atendimentos.models import RegistroAtendimento
+from atendimentos.models import RegistroAtendimento, motivos_da_unidade
 from cras.atualizacao import resposta_atualizavel, versao_de
 
 from .forms import AtendimentoForm
-from .models import STATUS_FILA, Atendimento, TipoFila, listas_de_chamada, pode_atender
+from .models import (
+    STATUS_FILA, STATUS_PSICOSSOCIAL, Atendimento, TipoFila, listas_de_chamada, pode_atender, pode_liberar,
+)
 
 
 @login_required
@@ -46,19 +48,17 @@ def registrar(request):
 def _contexto_das_filas(request, hoje):
     listas = listas_de_chamada(request.unidade, hoje)
     for lista in listas:
-        # No "Atender", o tipo já vem marcado conforme a fila de onde a pessoa foi chamada.
-        tipo_padrao = (RegistroAtendimento.Tipo.PSICOSSOCIAL if lista['chave'] == 'psicossocial'
-                       else RegistroAtendimento.Tipo.ADMINISTRATIVO)
         for item in lista['itens']:
             item.pode = pode_atender(request.user, item.status)
-            item.tipo_padrao = tipo_padrao
+            item.minha = item.atendente_id == request.user.pk
         lista['sem_permissao'] = bool(lista['itens']) and not any(i.pode for i in lista['itens'])
-    versao = versao_de(request.user.pk, [[(i.pk, i.status) for i in lista['itens']] for lista in listas])
-    return {
-        'listas': listas, 'versao': versao,
-        'tipos_atendimento': RegistroAtendimento.Tipo.choices,
-        'motivos': RegistroAtendimento.MOTIVOS,
-    }
+    itens = [item for lista in listas for item in lista['itens']]
+    # Quem está em atendimento mostra "há X min": a tela se renova a cada minuto enquanto houver alguém.
+    minuto = timezone.localtime().strftime('%H%M') if any(i.em_atendimento for i in itens) else ''
+    versao = versao_de(
+        request.user.pk, minuto, [[(i.pk, i.status, i.atendente_id) for i in lista['itens']] for lista in listas],
+    )
+    return {'listas': listas, 'versao': versao, 'pode_liberar': pode_liberar(request.user)}
 
 
 @login_required
@@ -76,37 +76,104 @@ def filas_atualizar(request):
     )
 
 
+def _atendimento_da_unidade(request, pk):
+    return get_object_or_404(
+        Atendimento.objects.da_unidade(request.unidade).select_related('servidor1', 'atendente'), pk=pk,
+    )
+
+
+def _ja_atendido(request, atendimento):
+    quem = f' por {atendimento.servidor1}' if atendimento.servidor1_id else ''
+    messages.warning(request, f'{atendimento.nome} já foi atendido(a){quem}.')
+    return redirect('triagem:filas')
+
+
 @login_required
 def atender(request, pk):
+    """Clicar em *Atender* reserva a pessoa e abre a página do atendimento."""
     if request.method != 'POST':
         return redirect('triagem:filas')
     da_unidade = Atendimento.objects.da_unidade(request.unidade)
-    atendimento = get_object_or_404(da_unidade.select_related('servidor1'), pk=pk)
+    atendimento = _atendimento_da_unidade(request, pk)
 
     if atendimento.status not in STATUS_FILA:
-        quem = f' por {atendimento.servidor1}' if atendimento.servidor1_id else ''
-        messages.warning(request, f'{atendimento.nome} já foi atendido(a){quem}.')
+        return _ja_atendido(request, atendimento)
+    if not pode_atender(request.user, atendimento.status):
+        messages.error(request, 'Seu cargo não pode atender esta fila.')
         return redirect('triagem:filas')
+    if atendimento.atendente_id == request.user.pk:
+        return redirect('triagem:atendimento', pk=pk)  # já era seu: continuar
 
+    # UPDATE condicional: só um servidor consegue reservar. Dois cliques ao mesmo tempo -> o segundo atualiza 0 linhas.
+    reservou = da_unidade.filter(pk=pk, status=atendimento.status, atendente__isnull=True).update(
+        atendente=request.user, iniciado_em=timezone.now(),
+    )
+    if reservou:
+        return redirect('triagem:atendimento', pk=pk)
+
+    atual = _atendimento_da_unidade(request, pk)
+    if atual.status not in STATUS_FILA:
+        return _ja_atendido(request, atual)
+    if atual.atendente_id == request.user.pk:
+        return redirect('triagem:atendimento', pk=pk)
+    messages.warning(request, f'{atual.atendente or "Outro servidor"} já está atendendo {atual.nome}.')
+    return redirect('triagem:filas')
+
+
+@login_required
+def atendimento(request, pk):
+    """Página do atendimento: dados da pessoa, tipo, motivos e observações. Só de quem reservou (e do administrador)."""
+    atendimento = _atendimento_da_unidade(request, pk)
+    if atendimento.status not in STATUS_FILA:
+        return _ja_atendido(request, atendimento)
+    if not atendimento.em_atendimento:
+        messages.warning(request, f'Clique em Atender para começar o atendimento de {atendimento.nome}.')
+        return redirect('triagem:filas')
+    if atendimento.atendente_id != request.user.pk and not request.user.is_superuser:
+        messages.warning(request, f'{atendimento.atendente} está atendendo {atendimento.nome}.')
+        return redirect('triagem:filas')
+    psicossocial = atendimento.status in STATUS_PSICOSSOCIAL
+    return render(request, 'triagem/atendimento.html', {
+        'atendimento': atendimento,
+        'tipos_atendimento': [(tipo.value, tipo.label) for tipo in RegistroAtendimento.TIPOS_OFERECIDOS],
+        'tipo_padrao': RegistroAtendimento.Tipo.PSICOSSOCIAL if psicossocial else RegistroAtendimento.Tipo.ADMINISTRATIVO,
+        'fila': TipoFila.PSICOSSOCIAL.label if psicossocial else TipoFila.ADMINISTRATIVO.label,
+        'motivos': motivos_da_unidade(request.unidade),
+    })
+
+
+@login_required
+def concluir(request, pk):
+    """Grava o atendimento (tipo, motivos, observações) e tira a pessoa da fila."""
+    if request.method != 'POST':
+        return redirect('triagem:filas')
+    da_unidade = Atendimento.objects.da_unidade(request.unidade)
+    atendimento = _atendimento_da_unidade(request, pk)
+
+    if atendimento.status not in STATUS_FILA:
+        return _ja_atendido(request, atendimento)
     if not pode_atender(request.user, atendimento.status):
         messages.error(request, 'Seu cargo não pode atender esta fila.')
         return redirect('triagem:filas')
 
+    tipos_oferecidos = {tipo.value for tipo in RegistroAtendimento.TIPOS_OFERECIDOS}
     tipo = request.POST.get('tipo_atendimento', '')
-    if tipo not in RegistroAtendimento.Tipo.values:
+    if tipo not in tipos_oferecidos:
         tipo = RegistroAtendimento.Tipo.ADMINISTRATIVO
 
     agora = timezone.localtime()
+    com_o_servidor = da_unidade.filter(pk=pk, status=atendimento.status)
+    if not request.user.is_superuser:
+        com_o_servidor = com_o_servidor.filter(atendente=request.user)  # só quem reservou conclui
     with transaction.atomic():
-        # UPDATE condicional: só um servidor consegue tirar a pessoa da fila.
-        # Duplo clique, F5 ou dois servidores ao mesmo tempo -> o segundo atualiza 0 linhas.
-        tirou_da_fila = da_unidade.filter(pk=pk, status=atendimento.status).update(
+        # UPDATE condicional: duplo clique, F5 ou reserva perdida -> atualiza 0 linhas e nada é gravado.
+        concluiu = com_o_servidor.update(
             status=Atendimento.Status.ATENDIDO,
             hora_atendimento=agora.time(),
             servidor1=request.user,
         )
-        if not tirou_da_fila:
-            messages.warning(request, f'{atendimento.nome} acabou de ser atendido(a) por outro servidor.')
+        if not concluiu:
+            messages.warning(request, f'O atendimento de {atendimento.nome} não está mais com você.')
             return redirect('triagem:filas')
 
         RegistroAtendimento.objects.create(
@@ -117,13 +184,37 @@ def atender(request, pk):
             hora_entrada=atendimento.hora_entrada,
             hora_atendimento=agora.time(),
             tipo_atendimento=tipo,
-            motivo=RegistroAtendimento.juntar_motivos(request.POST.getlist('motivo')),
+            motivo=RegistroAtendimento.juntar_motivos(
+                request.POST.getlist('motivo'), motivos_da_unidade(request.unidade),
+            ),
             responsavel=request.user,
             observacoes=request.POST.get('observacoes', ''),
             atendimento_origem=atendimento,
         )
 
     messages.success(request, f'{atendimento.nome} atendido(a) por {request.user}.')
+    return redirect('triagem:filas')
+
+
+@login_required
+def devolver(request, pk):
+    """Devolve a pessoa à fila (com a mesma prioridade). Quem atende, o Coordenador e o administrador."""
+    if request.method != 'POST':
+        return redirect('triagem:filas')
+    atendimento = _atendimento_da_unidade(request, pk)
+    if atendimento.status not in STATUS_FILA:
+        return _ja_atendido(request, atendimento)
+    minha = atendimento.atendente_id == request.user.pk
+    if not (minha or pode_liberar(request.user)):
+        messages.error(request, 'Só quem está atendendo, o Coordenador ou o administrador podem devolver à fila.')
+        return redirect('triagem:filas')
+    Atendimento.objects.da_unidade(request.unidade).filter(pk=pk, status=atendimento.status).update(
+        atendente=None, iniciado_em=None,
+    )
+    if minha or not atendimento.atendente_id:
+        messages.success(request, f'{atendimento.nome} voltou para a fila.')
+    else:
+        messages.success(request, f'{atendimento.nome} foi liberado(a): estava com {atendimento.atendente}.')
     return redirect('triagem:filas')
 
 
@@ -137,7 +228,7 @@ def _dia_do_controle(request):
 def _contexto_do_controle(request, dia):
     atendimentos = list(
         Atendimento.objects.da_unidade(request.unidade).filter(data=dia)
-        .select_related('servidor_triagem', 'servidor1', 'servidor2')
+        .select_related('servidor_triagem', 'servidor1', 'servidor2', 'atendente')
     )
     contexto = {
         'atendimentos': atendimentos,
@@ -147,7 +238,7 @@ def _contexto_do_controle(request, dia):
         'aguardando': sum(1 for a in atendimentos if a.status in STATUS_FILA),
     }
     contexto['versao'] = versao_de(
-        [(a.pk, a.status, a.hora_atendimento, a.servidor1_id, a.servidor2_id) for a in atendimentos]
+        [(a.pk, a.status, a.hora_atendimento, a.servidor1_id, a.servidor2_id, a.atendente_id) for a in atendimentos]
     )
     return contexto
 

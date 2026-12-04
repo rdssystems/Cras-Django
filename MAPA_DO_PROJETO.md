@@ -119,7 +119,7 @@ erDiagram
 
     Usuario {
         string username
-        string cargo "PSICOLOGO | ASSISTENTE_SOCIAL | TECNICO_ADMINISTRATIVO (Administrativo) | null"
+        string cargo "PSICOLOGO | ASSISTENTE_SOCIAL | COORDENADOR | TECNICO_ADMINISTRATIVO (Administrativo) | null"
     }
     Atendimento {
         int numero "sequencial por dia; único (data, numero)"
@@ -129,12 +129,14 @@ erDiagram
         time hora_entrada "default = hora atual; editável/nulo"
         time hora_atendimento
         string status "17 opções (ver seção 6)"
+        user atendente "reserva: quem está atendendo agora (nulo = aguardando)"
+        datetime iniciado_em
     }
     RegistroAtendimento {
         date data
         string nome
         string cpf
-        string tipo_atendimento "PSICOSSOCIAL | ADMINISTRATIVO | ORIENTAÇÃO | OUTRO"
+        string tipo_atendimento "ADMINISTRATIVO | PSICOSSOCIAL (ORIENTAÇÃO e OUTRO só em registros antigos)"
         string motivo
         string responsavel_legado "nome em texto, vindo da planilha"
         text observacoes
@@ -230,9 +232,13 @@ Todas as views usam `@login_required` e filtram pela unidade atual (`request.uni
 | `/admin/` | Django admin | — | Edição bruta de tudo |
 | `/usuarios/`, `nova/`, `<pk>/editar/`, `<pk>/senha/`, `<pk>/ativar/` | `usuarios.*` | `usuarios/lista.html`, `form.html`, `senha.html` | Contas de usuário, só para administrador (seção 6.4) |
 | `/triagem/registrar/` | `triagem.registrar` | `triagem/registrar.html` | Registra chegada: nome, CPF, **tipo de fila** (administrativa/psicossocial), **prioridade** e "resolvido na triagem" |
-| `/triagem/filas/` | `triagem.filas` | `triagem/filas.html`, `_filas.html` + `_modal_atender` | Duas listas em linhas (Administrativo e Psicossocial) já na ordem de chamada, com o botão *Atender*. Atualiza sozinha a cada 5 s |
+| `/triagem/filas/` | `triagem.filas` | `triagem/filas.html`, `_filas.html` | Duas listas em linhas (Administrativo e Psicossocial) já na ordem de chamada, com o botão *Atender*. Atualiza sozinha a cada 5 s |
 | `/triagem/filas/atualizar/` | `triagem.filas_atualizar` | `triagem/_filas.html` | JSON `{versao, html}` para a atualização automática da tela Filas |
-| `/triagem/atender/<pk>/` | `triagem.atender` | — (POST) | Marca como ATENDIDO e cria `RegistroAtendimento` |
+| `/triagem/atender/<pk>/` | `triagem.atender` | — (POST) | **Reserva** a pessoa ("Em atendimento") e abre a página do atendimento |
+| `/triagem/atendimento/<pk>/` | `triagem.atendimento` | `triagem/atendimento.html` | Página do atendimento: tipo, motivos e observações. Só de quem reservou e do administrador |
+| `/triagem/atendimento/<pk>/concluir/` | `triagem.concluir` | — (POST) | Marca como ATENDIDO e cria `RegistroAtendimento` |
+| `/triagem/atendimento/<pk>/devolver/` | `triagem.devolver` | — (POST) | Devolve à fila; Coordenador e administrador liberam o de outro |
+| `/atendimentos/motivos/` e `<pk>/remover/` | `atendimentos.motivos`, `motivo_remover` | `atendimentos/motivos.html` | Motivos da unidade em uso: criar e remover (só administrador do sistema) |
 | `/triagem/controle/?data=` | `triagem.controle` | `triagem/controle.html`, `_controle.html` | Tabela do dia (equivale à aba CONTROLE DIÁRIO). Atualiza sozinho a cada 10 s quando a data é hoje |
 | `/triagem/controle/atualizar/?data=` | `triagem.controle_atualizar` | `triagem/_controle.html` | JSON da atualização automática do Controle |
 | `/indicadores/` | `cras.views.indicadores` | `_indicadores.html` | JSON da atualização automática (15 s) dos três indicadores do Painel |
@@ -255,8 +261,10 @@ Fonte: [triagem/models.py](triagem/models.py)
 flowchart LR
     A[Recepção<br>/triagem/registrar/] -->|nome, CPF, status| B[(Atendimento<br>status AGUARDANDO...)]
     B --> C[/triagem/filas/<br>agrupado por status/]
-    C -->|pode_atender?| D[Modal: tipo, motivo, observações]
-    D -->|POST /triagem/atender/pk/| E[Atendimento.status = ATENDIDO<br>hora_atendimento, servidor1]
+    C -->|Atender: reserva| H[Em atendimento<br>atendente, iniciado_em]
+    H --> D[Página do atendimento: tipo, motivos, observações]
+    D -->|Concluir| E[Atendimento.status = ATENDIDO<br>hora_atendimento, servidor1]
+    D -->|Devolver| C
     D --> F[(RegistroAtendimento<br>atendimento_origem = pk)]
     B -.->|status ATENDIDO TRIAGEM / ORIENTAÇÃO| G[Resolvido na própria triagem<br>não entra em fila]
 ```
@@ -282,7 +290,7 @@ Detalhes da implementação:
 - **Triagem (desde 23/11/2026):** a tela pergunta o **tipo de fila** (Atendimento administrativo ou psicossocial) e a **prioridade** (sem prioridade, 60+, 80+, PcD, Autista, Gestante ou criança de colo, Libras). O banco continua guardando o status combinado, no vocabulário da planilha, via `STATUS_DA_FILA` em [triagem/models.py](triagem/models.py). Exemplo: psicossocial + 60+ = `AGUARDANDO ATENDIMENTO PSICOSSOCIAL 60+`.
   - A caixa *Orientações Realizadas na triagem* grava `ATENDIDO TRIAGEM / ORIENTAÇÃO`, sem entrar na fila.
   - `REUNIÃO` não é mais oferecido na triagem; continua no modelo só para registros antigos.
-- **Motivos do atendimento:** no *Atender*, os motivos são de múltipla escolha. Ficam em `RegistroAtendimento.motivo`, separados por `; ` e na ordem de `MOTIVOS`, e a propriedade `.motivos` devolve a lista.
+- **Motivos do atendimento:** no *Atender*, os motivos são de múltipla escolha. Ficam em `RegistroAtendimento.motivo`, separados por `; ` e na ordem da lista de motivos da unidade (`MotivoDoAtendimento`, editável pelo administrador), e a propriedade `.motivos` devolve a lista.
 - **Ordem de chamada (tela Filas):** `listas_de_chamada()` em [triagem/models.py](triagem/models.py) separa quem aguarda em duas listas, **Administrativo** e **Psicossocial**, e ordena cada uma por:
   1. **80+**;
   2. **demais prioritários** (60+, PcD, Autista, Gestante / criança de colo, Libras);
@@ -291,7 +299,7 @@ Detalhes da implementação:
   Dentro de cada grupo vale a ordem de chegada (senha). Regra definida pelo usuário em 17/11/2026.
 - **Painel:** mostra as mesmas duas filas (`listas_de_chamada()`), com os 5 próximos a chamar em cada uma. Até 23/11/2026 havia um card por status; `filas_do_dia()` foi removida.
 - **DSF:** *Benefício solicitado* é uma lista de seleção (`Dsf.Beneficio`): Cesta Básica, Fralda ou Absorvente. A ficha nasce pendente; parecer (deferimento) e PDF ainda não existem. Detalhes na seção 4.6 do CLAUDE.md.
-- **Atendimento:** `atender` faz um `UPDATE ... WHERE status = <status lido>` dentro de `transaction.atomic`. Se outro servidor já tirou a pessoa da fila, o UPDATE não afeta nenhuma linha e nada é gravado.
+- **Atendimento:** `atender` reserva com `UPDATE ... WHERE status = <lido> AND atendente IS NULL`, e `concluir` grava com `UPDATE ... WHERE status = <lido> AND atendente = <quem reservou>` dentro de `transaction.atomic`. Quem perdeu a corrida ou a reserva não grava nada. Detalhes na seção 4.3 do CLAUDE.md.
 - **Número da senha:** a constraint `triagem_numero_unico_por_dia` garante que o número não se repete no dia. Em caso de colisão, o `save()` tenta o próximo número livre (até 5 vezes).
 
 ### 6.3 Quem pode atender (`pode_atender`)
@@ -301,7 +309,7 @@ Só quem está com status de fila pode ser atendido. Pessoas já `ATENDIDO` ou `
 | Usuário | Filas psicossociais | Demais filas |
 |---|---|---|
 | Administrador do sistema (superusuário) | ✅ | ✅ |
-| Psicólogo(a), Assistente Social | ✅ | ✅ |
+| Psicólogo(a), Assistente Social, Coordenador(a) | ✅ | ✅ |
 | Administrativo | ❌ | ✅ |
 | Sem cargo | ❌ | ❌ |
 
@@ -309,7 +317,7 @@ Só quem está com status de fila pode ser atendido. Pessoas já `ATENDIDO` ou `
 
 Só o **administrador do sistema** (superusuário) vê o menu *Administração → Usuários*. Quem não é administrador e abre a URL volta para o Painel com aviso.
 
-- **Cargos:** são três, *Assistente Social*, *Psicólogo(a)* e *Administrativo*. O cargo *Coordenador(a)* foi removido (nenhuma conta usava). O valor gravado de *Administrativo* continua `TECNICO_ADMINISTRATIVO`. O cargo é obrigatório, exceto para administrador.
+- **Cargos:** são quatro, *Assistente Social*, *Psicólogo(a)*, *Coordenador(a)* (de volta em 04/12/2026, com acesso a tudo só na unidade dele) e *Administrativo*. O valor gravado de *Administrativo* continua `TECNICO_ADMINISTRATIVO`. O cargo é obrigatório, exceto para administrador.
 - **Nova conta:** o administrador digita a senha (as regras de força do Django valem). A caixa *Administrador do sistema* liga `is_superuser` e `is_staff`.
 - **Editar, Senha e Desativar/Reativar:** não há exclusão. Desativar impede o login e mantém o histórico de quem atendeu. O administrador não consegue tirar o próprio acesso nem desativar a própria conta.
 
@@ -402,7 +410,7 @@ A seção *Histórico administrativo* (5 gráficos) foi removida em 27/11/2026.
 
 > Em 23/11/2026 o banco recebeu a demonstração do `demo_triagens`: cerca de 950 triagens e 670 registros de atendimento fictícios, além dos números acima. Para voltar ao estado real: `python manage.py demo_triagens --remover`.
 
-Testes: `python manage.py test` → **156 testes, 155 passando** em 02/12/2026 (a falha é a das filas no Painel; ver CLAUDE.md). Ficam no `tests.py` de cada app, mais [unidades/tests_isolamento.py](unidades/tests_isolamento.py).
+Testes: `python manage.py test` → **189 testes, 188 passando** em 04/12/2026 (a falha é a das filas no Painel; ver CLAUDE.md). Ficam no `tests.py` de cada app, mais [unidades/tests_isolamento.py](unidades/tests_isolamento.py).
 
 > Desde 01/12/2026 o banco local está migrado para multiunidade: todos os registros são do *CRAS Morumbi*.
 
@@ -445,7 +453,7 @@ Todos foram confirmados lendo o código e, quando possível, executando trechos 
 | B6 ✅ | **Performance** | Resolvido em 02/12/2026: `/atendimentos/` mostra um dia por vez, com paginação (25 por página; o administrador pode ver todas as datas, 50 por página). |
 | B12 | **Controle diário com dia cheio** | Visto com a demonstração: a tabela fica mais larga que o card. A coluna "Servidor triagem" sai cortada (há rolagem lateral), o CPF quebra em duas linhas e os nomes em três. |
 | B7 ✅ | **Atualização automática** | Resolvido em 02/12/2026: Filas, Controle de hoje e indicadores do Painel se atualizam sozinhos (polling com resposta mínima; ver CLAUDE.md, seção 4.2). |
-| B8 ✅ | **Listas duplicadas** | Corrigido em 23/11/2026: o modal *Atender* monta tipos e motivos a partir de `RegistroAtendimento.Tipo.choices` e `RegistroAtendimento.MOTIVOS`. |
+| B8 ✅ | **Listas duplicadas** | Corrigido em 23/11/2026 e refeito em 04/12/2026: a página do atendimento monta os tipos (`TIPOS_OFERECIDOS`) e os motivos (`MotivoDoAtendimento`, por unidade) de uma fonte só. |
 | B9 | **Indicador "Atendidos"** | Não conta `ATENDIDO TRIAGEM / ORIENTAÇÃO`. Isso é decisão de negócio, mas hoje o % do Painel exclui quem foi resolvido na triagem. |
 | B10 | **Funcionalidades ausentes** | Deferimento e PDF do DSF, das certidões, da Isenção DMAE e do PRÓ-PÃO, exclusão em geral, `servidor2`, relatórios mensais e exportação. |
 | B11 ✅ | **Código** | O `__import__` em certidões foi trocado por `timezone.localdate()`. Os horários da triagem passaram a usar `timezone.localtime()` em vez de `datetime.now()`. |

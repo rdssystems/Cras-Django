@@ -22,7 +22,7 @@
         </div>
         <div class="metrica-rodape">
             <span class="material-symbols-outlined" style="font-size:16px">hourglass_top</span>
-            Tempo médio de espera: <strong>{{ espera_media }} min</strong>
+            Tempo médio de espera: <strong>{{ espera_media }} min</strong>{% if em_atendimento %} · <strong>{{ em_atendimento }}</strong> em atendimento{% endif %}
         </div>
     </div>
     <div class="metrica" style="--tonal: #e4f1e8">

@@ -36,14 +36,13 @@
         }
 
         function aplicar(dados) {
-            // Mantém o foco no mesmo botão "Atender" depois de redesenhar a lista.
-            var foco = document.activeElement && document.activeElement.getAttribute
-                ? document.activeElement.getAttribute('data-modal-abrir') : null;
+            // Mantém o foco no mesmo botão (Atender, Continuar, Liberar) depois de redesenhar a lista.
+            var foco = document.activeElement && alvo.contains(document.activeElement) ? document.activeElement.id : '';
             alvo.innerHTML = dados.html;
             alvo.dataset.versao = dados.versao;
             if (window.marcarFormularios) window.marcarFormularios(alvo);
             if (foco) {
-                var botao = alvo.querySelector('[data-modal-abrir="' + foco + '"]');
+                var botao = document.getElementById(foco);
                 if (botao) botao.focus();
             }
         }

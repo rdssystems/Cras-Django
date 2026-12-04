@@ -7,7 +7,7 @@ from unidades.models import ModeloDaUnidade
 from usuarios.models import Usuario
 
 # A ficha do DSF é feita por estes cargos (e pelo administrador do sistema).
-CARGOS_DO_DSF = (Usuario.Cargo.ASSISTENTE_SOCIAL, Usuario.Cargo.PSICOLOGO)
+CARGOS_DO_DSF = (Usuario.Cargo.ASSISTENTE_SOCIAL, Usuario.Cargo.PSICOLOGO, Usuario.Cargo.COORDENADOR)
 
 
 def pode_preencher_dsf(usuario):

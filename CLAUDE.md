@@ -65,7 +65,7 @@ Outras formas de rodar:
 | `cras` | — | Projeto: `settings.py`, `urls.py`, Painel (`views.inicio`), gráficos (`graficos.py`), template tags (`templatetags/cras_extras.py`), CSS/JS (`static/cras/`) |
 | `unidades` | `Unidade` | Unidades de CRAS, unidade atual de cada pedido (middleware), cadastro e testes de separação. Ver 4.0 |
 | `triagem` | `Atendimento` | Triagem, filas, atender e Controle diário. Comandos `importar_planilha` e `demo_triagens` |
-| `atendimentos` | `RegistroAtendimento` | Registro criado automaticamente ao atender; tela só de listagem |
+| `atendimentos` | `RegistroAtendimento`, `MotivoDoAtendimento` | Registro criado ao concluir o atendimento, lista (um dia por vez) e a tela de motivos do administrador. Ver 4.3 |
 | `certidoes` | `Certidao` | Solicitação de 2ª via (ficha do cartório) e acompanhamento até a entrega: lista, cria e edita. Ver 4.6 |
 | `dsf` | `Dsf`, `MembroFamiliar` | Menu "DSF": ficha do Diagnóstico Sócio Familiar (cria e edita). Ver 4.6 |
 | `dmae` | `IsencaoDmae`, `MembroDmae`, `EvolucaoDmae` | Menu "Isenção DMAE": Requerimento DMAE (lista, cria e edita). Ver 4.6 |
@@ -86,7 +86,7 @@ Pontos do modelo de dados:
 
 ### 4.0 Unidades (multiunidade) — LEIA antes de mexer em qualquer consulta
 
-- **Modelos com unidade:** `Atendimento`, `RegistroAtendimento`, `Certidao`, `Dsf`, `IsencaoDmae`, `RequerimentoProPao` herdam de `ModeloDaUnidade` (FK `unidade`, obrigatória, `PROTECT`). Linhas das fichas herdam a unidade da ficha.
+- **Modelos com unidade:** `Atendimento`, `RegistroAtendimento`, `Certidao`, `Dsf`, `IsencaoDmae`, `RequerimentoProPao` e `MotivoDoAtendimento` herdam de `ModeloDaUnidade` (FK `unidade`, obrigatória, `PROTECT`). Linhas das fichas herdam a unidade da ficha.
 - **Toda consulta de tela filtra** com `Modelo.objects.da_unidade(request.unidade)`, inclusive no `get_object_or_404` (registro de outra unidade = 404). Com `None`, não devolve nada.
 - **Ao criar**, grave `unidade=request.unidade` (nas fichas, `tela_de_ficha()` já faz). A unidade **nunca** vem do formulário: forms com `exclude` precisam listar `unidade`.
 - **Rota nova:** classifique-a em [unidades/tests_isolamento.py](unidades/tests_isolamento.py), senão o teste falha.
@@ -113,7 +113,7 @@ Pontos do modelo de dados:
 - **As duas filas:** `listas_de_chamada(unidade, dia)` devolve a fila administrativa e a psicossocial, cada uma com `itens`, `count` e `espera_max`.
 - **Ordem de chamada:** **80+** → **demais prioritários** (60+, PcD, Autista, Gestante/colo, Libras) → **geral**. Empate pela senha, ou seja, pela ordem de chegada.
 - **Painel (`/`):** mostra as duas filas com os 5 próximos (`ITENS_POR_FILA_NO_PAINEL`).
-- **Tela Filas (`/triagem/filas/`):** mostra a lista completa de cada fila, com o botão *Atender*.
+- **Tela Filas (`/triagem/filas/`):** mostra a lista completa de cada fila. Cada pessoa tem o botão *Atender* e, se alguém já estiver atendendo, a etiqueta **Em atendimento** com o nome e "há X min" (ver 4.3). Quem está em atendimento fica na mesma posição, sem número de ordem, e **não conta como aguardando** (contador da fila, Painel e espera média).
 - **Atualização automática (02/12/2026):** Filas (a cada 5 s), Controle diário de hoje (10 s) e os indicadores do Painel (15 s) se atualizam sozinhos.
   - O servidor responde `{versao}` se nada mudou ou `{versao, html}` se mudou (`cras/atualizacao.py`: `versao_de` e `resposta_atualizavel`); as rotas são `triagem:filas_atualizar`, `triagem:controle_atualizar` e `indicadores`.
   - No navegador, `cras/js/atualizar.js` lê `data-atualizar` (endereço), `data-versao`, `data-unidade` e `data-intervalo`. Mostra "Atualizado às HH:MM:SS" (`data-atualizado`).
@@ -121,28 +121,35 @@ Pontos do modelo de dados:
   - Os modais usam um ouvinte único no documento (`base.html`), para valerem depois que a lista é redesenhada; `window.marcarFormularios()` refaz o campo `unidade_da_pagina`.
   - É polling com resposta mínima, e não WebSocket, porque o gunicorn usa processos síncronos. Para atualizar outra tela: parte da página em um `_parcial.html`, rota que usa `resposta_atualizavel`, `data-atualizar` no contêiner e a rota classificada em `unidades/tests_isolamento.py`.
 
-### 4.3 Atender (`/triagem/atender/<pk>/`, POST)
-- **Sem atendimento duplo:** `UPDATE ... WHERE status = <status lido>` dentro de `transaction.atomic`. Duplo clique, F5 ou dois servidores ao mesmo tempo não geram atendimento duplicado.
-- **Tipo de atendimento:** a lista vem de `RegistroAtendimento.Tipo.choices` e já vem marcada conforme a fila (psicossocial ou administrativo). Um tipo inválido vira ADMINISTRATIVO.
-- **Motivos:** múltipla escolha a partir de `RegistroAtendimento.MOTIVOS`.
-  - São gravados em `motivo` (texto), separados por `; `, na ordem da lista oficial.
-  - `RegistroAtendimento.juntar_motivos()` monta o texto e ignora o que não estiver na lista; a propriedade `.motivos` devolve a lista.
+### 4.3 Atender: reserva, página do atendimento e motivos (04/12/2026)
+- **Fluxo:** *Atender* (na fila) → página do atendimento → *Concluir* ou *Devolver*. Não há mais janela (modal) com o formulário.
+- **Reserva "Em atendimento":** `Atendimento.atendente` e `iniciado_em`. O status continua o da fila, e assim a prioridade volta intacta se for devolvido. `em_atendimento` = ainda na fila **e** com atendente.
+  - `POST /triagem/atender/<pk>/` reserva com `UPDATE ... WHERE status = <lido> AND atendente IS NULL`: dois cliques ao mesmo tempo, só um leva; o outro vê "Fulano já está atendendo". Quem já reservou e clica de novo vai direto para a página (*Continuar*).
+  - `GET /triagem/atendimento/<pk>/`: página com os dados da pessoa, tipo, motivos e observações. Só quem reservou e o administrador do sistema abrem; sem reserva, volta à lista.
+  - `POST .../concluir/`: grava o `RegistroAtendimento` e tira a pessoa da fila (`ATENDIDO`, `hora_atendimento`, `servidor1`), tudo numa transação. Só quem reservou (ou o administrador) conclui; duplo clique ou reserva perdida não grava nada.
+  - `POST .../devolver/`: solta a reserva. Quem atende devolve; **Coordenador e administrador liberam** o atendimento de outro. Não há tempo limite automático: a lista mostra "há X min".
+- **Tipo de atendimento:** só *Atendimento administrativo* e *Atendimento psicossocial* são oferecidos (`RegistroAtendimento.TIPOS_OFERECIDOS`; já vem marcado conforme a fila). *Orientação* e *Outro* continuam em `Tipo` só para exibir registros antigos; um tipo não oferecido vira administrativo.
+- **Motivos configuráveis por unidade:** tabela `MotivoDoAtendimento` (cada unidade tem a sua lista).
+  - Toda unidade nova nasce com `MOTIVOS_PADRAO` (sinal em `atendimentos/signals.py`), que **não** tem *Psicossocial* nem *Segunda via RG* (retirados em 04/12/2026). As unidades que já existiam receberam a lista pela migração `atendimentos/0009`.
+  - Tela `/atendimentos/motivos/` (menu *Administrador → Motivos do atendimento*, só administrador, na unidade escolhida): **criar** (maiúsculas, sem repetir) e **remover**. Não há renomear: o texto gravado nos atendimentos antigos não acompanharia. Remover não muda o histórico.
+  - `motivos_da_unidade(unidade)` devolve a lista com **OUTRO sempre por último**. São gravados em `motivo` (texto), separados por `; `, na ordem da lista; `RegistroAtendimento.juntar_motivos(escolhidos, validos)` descarta o que não estiver na lista da unidade; a propriedade `.motivos` devolve a lista.
 
 ### 4.4 Cargos e permissões
-- **Cargos (3):** Assistente Social (`ASSISTENTE_SOCIAL`), Psicólogo(a) (`PSICOLOGO`) e Administrativo (valor gravado `TECNICO_ADMINISTRATIVO`, rótulo "Administrativo").
+- **Cargos (4):** Assistente Social (`ASSISTENTE_SOCIAL`), Psicólogo(a) (`PSICOLOGO`), Coordenador(a) (`COORDENADOR`, de volta em 04/12/2026) e Administrativo (valor gravado `TECNICO_ADMINISTRATIVO`, rótulo "Administrativo").
 - **Administrador do sistema:** é o superusuário, que pode não ter cargo.
 - **Quem atende o quê:** `pode_atender(usuario, status)`:
 
 | Usuário | Fila psicossocial | Fila administrativa |
 |---|---|---|
 | Administrador (superusuário) | ✅ | ✅ |
-| Psicólogo(a), Assistente Social | ✅ | ✅ |
+| Psicólogo(a), Assistente Social, Coordenador(a) | ✅ | ✅ |
 | Administrativo | ❌ | ✅ |
 
+- **Coordenador(a)** (04/12/2026): acesso a tudo, **só na unidade dele**. Atende as duas filas, faz a ficha do DSF (`CARGOS_DO_DSF`) e pode **liberar** o atendimento que outro servidor deixou aberto (`pode_liberar`). Não gerencia contas, unidades nem motivos: isso é só do administrador do sistema. As permissões finas de cada cargo serão trazidas pelo usuário depois.
 - **Visualização e outras telas:** todo usuário logado vê as duas filas e acessa as outras telas, com uma exceção: a ficha do DSF (só Assistente Social, Psicólogo(a) e administrador, seção 4.6). **O restante ainda não foi decidido pelo usuário** (seção 12).
 
 ### 4.5 Contas de usuário (`/usuarios/`)
-- **Acesso:** só para superusuário (decorator `somente_administrador`). O menu *Administrador* (Usuários e Unidades) só aparece para ele.
+- **Acesso:** só para superusuário (decorator `somente_administrador`). O menu *Administrador* (Usuários, Unidades e Motivos do atendimento) só aparece para ele.
 - **Unidade:** obrigatória, exceto para administrador. A nova conta já vem com a unidade em uso.
 - **Só o administrador do sistema** cria contas e unidades; também é o único que entra no `/admin/` (que mostra todas as unidades).
 - **O que dá para fazer:** criar (a senha é digitada pelo administrador, com os validadores do Django), editar, definir nova senha e desativar/reativar.
@@ -221,7 +228,7 @@ Pontos do modelo de dados:
   - estrutura: `card`, `card-pad`, `topo-pagina`, `titulo-secao`, `form-row`;
   - botões: `btn btn-primario` / `btn-secundario` / `btn-verde` / `btn-sm`;
   - etiquetas: `badge-pill badge-{verde,ambar,azul,teal,vermelho,neutro}`;
-  - modal: `data-modal-abrir` / `data-modal-fechar`, no `base.html`;
+  - modal: `data-modal-abrir` / `data-modal-fechar`, no `base.html` (sem uso hoje; volta nos atalhos dos formulários);
   - cores por fila: `tone-teal` = administrativo e `tone-azul` = psicossocial, via variável `--tone`.
 - **Ícones:** Material Symbols, com `<span class="material-symbols-outlined">nome</span>`.
 - **Preferência do usuário: interface enxuta.**
@@ -299,13 +306,13 @@ Pontos do modelo de dados:
 
 ## 9. Testes
 
-`.venv/Scripts/python manage.py test` → **156 testes, 155 passando** (02/12/2026).
+`.venv/Scripts/python manage.py test` → **189 testes, 188 passando** (04/12/2026).
 
 A falha é `test_sao_duas_filas_administrativa_e_psicossocial`: o commit `c1c2cae` (24/11) tirou do Painel os cards das duas filas, e o teste ainda os procura. Falta o usuário decidir entre ajustar o teste e devolver as filas ao Painel (seção 12).
 
 | Arquivo | O que cobre |
 |---|---|
-| [triagem/tests.py](triagem/tests.py) | Atualização automática das telas, filas, ordem de chamada, atender (corrida entre servidores), numeração, importador, triagem com fila + prioridade, motivos múltiplos e demonstração |
+| [triagem/tests.py](triagem/tests.py) | Atualização automática das telas, filas, ordem de chamada, reserva e conclusão do atendimento (corrida entre servidores, Em atendimento, liberar), numeração, importador, triagem com fila + prioridade, motivos múltiplos e demonstração |
 | [cras/tests.py](cras/tests.py) | Gráficos do Painel e `static_v` |
 | [usuarios/tests.py](usuarios/tests.py) | Contas e cargos |
 | [dsf/tests.py](dsf/tests.py) | Ficha do DSF (criar, editar, pendente, valores, composição familiar, permissão) e menu Gestão |
@@ -313,7 +320,7 @@ A falha é `test_sao_duas_filas_administrativa_e_psicossocial`: o commit `c1c2ca
 | [dmae/tests.py](dmae/tests.py) | Requerimento DMAE: criar, editar, consumo médio, mês/ano, evolução e deferido sem edição |
 | [propao/tests.py](propao/tests.py) | Requerimento do PRÓ-PÃO: criar, editar, CEP, 2º imóvel, procedimentos e deferido sem edição |
 | [tap/tests.py](tap/tests.py) | Cálculo do TAP: soma das filas, sem as orientações da triagem, só dias contabilizados, mês a mês e por unidade |
-| [atendimentos/tests.py](atendimentos/tests.py) | Lista de atendimentos: um dia por vez, paginação e o que só o administrador vê |
+| [atendimentos/tests.py](atendimentos/tests.py) | Lista de atendimentos (um dia por vez, paginação) e motivos por unidade: lista inicial, criar, remover, só administrador |
 | [unidades/tests.py](unidades/tests.py) | Acesso por unidade, seletor do administrador, cadastro, contas e a migração dos dados antigos |
 | [unidades/tests_isolamento.py](unidades/tests_isolamento.py) | Duas unidades em **todas as rotas**: nada de uma aparece nem muda pela outra |
 
@@ -367,12 +374,13 @@ Toda mudança de regra deve vir com teste.
 | 01/12/2026 | O usuário mandou publicar a multiunidade na VPS e, em seguida, fazer a **cópia de segurança automática** e o **limite de tentativas de senha**. Publicado no mesmo dia (commit `9cd365f`), com cópia do banco antes: tudo ficou no CRAS Morumbi. |
 | 02/12/2026 | O usuário pediu a **atualização automática das filas de cada unidade** (a cada poucos segundos) e a melhoria da lista de Atendimentos: **mostrar pouco e deixar as listas grandes só para o administrador**. Feito: Filas, Controle de hoje e indicadores do Painel se atualizam sozinhos; Atendimentos mostra um dia por vez, 25 por página, e só o administrador vê todas as datas (50 por página). Os intervalos (5, 10 e 15 s) e o limite de um dia para os demais foram escolha do agente. Cópia de segurança automática e limite de tentativas de senha ficam para depois. |
 | 04/12/2026 | O usuário pediu para **estruturar em ordem de execução**: *Em atendimento* na fila (dois usuários não atendem a mesma pessoa), página do atendimento no lugar da janela com atalhos dos formulários, tipos e motivos configuráveis, histórico do atendido por CPF, Visita Domiciliar e Entrevista Domiciliar (e o cargo **Coordenador** de volta). Plano em [PLANO_ATENDIMENTO_E_HISTORICO.md](PLANO_ATENDIMENTO_E_HISTORICO.md), em 7 etapas, aguardando 8 decisões. **Nada implementado.** CPF verificado: o cálculo está correto e colar com pontuação funciona; a fraqueza é o CPF opcional. |
+| 04/12/2026 | O usuário respondeu às 8 decisões do plano: **1** Coordenador volta, com acesso a tudo só na unidade dele (permissões finas virão depois); **2** CPF obrigatório na triagem (com "Pessoa sem CPF"); **3** atendimento esquecido sem tempo limite, liberado por Coordenador ou administrador; **4** motivos **por unidade** ("mesmo padrão de hoje, cada unidade com a sua lista"; a recomendação do agente era lista única, e o usuário escolheu outra); **5** certidão só com *Quem solicitou*; **6** histórico visível a todos da unidade por enquanto; **7** visita com hoje e agora preenchidos; **8** quem está em atendimento continua na lista. **Etapas 1 e 2 feitas só no localhost**, aguardando validação para publicar.
 | 02/12/2026 | O usuário pediu o **TAP calculado**: soma das duas filas (administrativa e psicossocial) do dia, sem as pessoas marcadas com *Orientações Realizadas na triagem*, mostrando só o que foi contabilizado (nada de campos para digitar). Escolha do agente: contar todo mundo que entrou numa fila, tenha sido atendido ou não (se o usuário quiser só os já atendidos, é trocar o filtro); a tabela antiga com os valores digitados foi **apagada** na mesma data, a pedido (migração `tap/0004`). |
 
 ## 12. Pendências (próximos passos)
 
 0. **Cópia de segurança automática da VPS e limite de tentativas de senha no login** (pedidos de 01/12/2026, são os próximos).
-0.1. **Plano do atendimento em tela própria, histórico do atendido e visitas:** [PLANO_ATENDIMENTO_E_HISTORICO.md](PLANO_ATENDIMENTO_E_HISTORICO.md), aguardando as 8 decisões da seção 5 dele. Nada implementado.
+0.1. **Plano do atendimento em tela própria, histórico do atendido e visitas:** [PLANO_ATENDIMENTO_E_HISTORICO.md](PLANO_ATENDIMENTO_E_HISTORICO.md). **Etapas 1 e 2 prontas no localhost** (tipos e motivos por unidade, reserva "Em atendimento", página do atendimento e cargo Coordenador), **sem publicar na VPS** até o usuário validar. Próximas: 3 (o atendido por CPF), 4 (histórico), 5 (atalhos), 6 (visita) e 7 (entrevista).
 1. **Permissões por cargo:** aguarda a resposta do usuário. Hoje, a sugestão do agente é:
    - Psicólogo(a) e Assistente Social continuam atendendo a fila administrativa.
    - O Administrativo continua vendo os nomes da fila psicossocial.

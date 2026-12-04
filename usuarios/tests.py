@@ -27,13 +27,23 @@ class GestaoDeContasTests(TestCase):
         self.client.logout()
         self.assertTrue(self.client.login(username='rita', password=SENHA))
 
-    def test_so_tres_cargos_e_cargo_obrigatorio(self):
+    def test_quatro_cargos_e_cargo_obrigatorio(self):
         self.assertEqual([c for c, _ in Usuario.Cargo.choices],
-                         ['ASSISTENTE_SOCIAL', 'PSICOLOGO', 'TECNICO_ADMINISTRATIVO'])
+                         ['ASSISTENTE_SOCIAL', 'PSICOLOGO', 'COORDENADOR', 'TECNICO_ADMINISTRATIVO'])
         self.assertEqual(Usuario.Cargo.TECNICO_ADMINISTRATIVO.label, 'Administrativo')
+        self.assertEqual(Usuario.Cargo.COORDENADOR.label, 'Coordenador(a)')
         self.assertContains(self.criar(cargo=''), 'Escolha o cargo.')
-        self.criar(cargo='COORDENADOR')
+        self.criar(cargo='CARGO_INEXISTENTE')
         self.assertFalse(Usuario.objects.filter(username='rita').exists())
+
+    def test_coordenador_e_uma_conta_da_unidade_com_cargo(self):
+        self.criar(cargo='COORDENADOR')
+        rita = Usuario.objects.get(username='rita')
+        self.assertEqual((rita.cargo, rita.unidade), ('COORDENADOR', unidade_de_teste()))
+        self.assertFalse(rita.is_superuser)
+        self.client.force_login(rita)
+        self.assertRedirects(self.client.get(reverse('usuarios:lista')), reverse('inicio'))  # contas são do administrador
+        self.assertRedirects(self.client.get(reverse('atendimentos:motivos')), reverse('inicio'))
 
     def test_senhas_diferentes_ou_fracas_sao_recusadas(self):
         self.criar(password2='outra-coisa-123')

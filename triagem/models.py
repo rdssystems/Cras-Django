@@ -52,6 +52,13 @@ class Atendimento(ModeloDaUnidade):
         settings.AUTH_USER_MODEL, verbose_name='Servidor 2',
         on_delete=models.SET_NULL, null=True, blank=True, related_name='atendimentos_apoio'
     )
+    # Reserva: quem clicou em "Atender" e ainda não concluiu. O status continua o da fila, para a pessoa
+    # poder voltar com a mesma prioridade se o atendimento for devolvido.
+    atendente = models.ForeignKey(
+        settings.AUTH_USER_MODEL, verbose_name='Atendendo agora',
+        on_delete=models.SET_NULL, null=True, blank=True, related_name='atendimentos_em_andamento'
+    )
+    iniciado_em = models.DateTimeField('Atendimento iniciado em', null=True, blank=True)
     criado_em = models.DateTimeField('Criado em', auto_now_add=True)
 
     class Meta:
@@ -106,6 +113,17 @@ class Atendimento(ModeloDaUnidade):
         return self.nivel_prioridade < NIVEL_GERAL
 
     @property
+    def em_atendimento(self):
+        """Ainda na fila, mas reservado por um servidor que está atendendo."""
+        return self.atendente_id is not None and str(self.status) in STATUS_FILA
+
+    @property
+    def minutos_em_atendimento(self):
+        if not self.iniciado_em:
+            return None
+        return max(0, int((timezone.now() - self.iniciado_em).total_seconds() // 60))
+
+    @property
     def tempo_espera_min(self):
         if not self.hora_entrada:
             return None
@@ -145,7 +163,7 @@ STATUS_PSICOSSOCIAL = {
     Atendimento.Status.LIBRAS_PSICO,
 }
 
-CARGOS_PSICOSSOCIAL = {'PSICOLOGO', 'ASSISTENTE_SOCIAL'}
+CARGOS_PSICOSSOCIAL = {'PSICOLOGO', 'ASSISTENTE_SOCIAL', 'COORDENADOR'}
 
 _S = Atendimento.Status
 
@@ -238,20 +256,36 @@ def pode_atender(usuario, status):
     return usuario.cargo is not None
 
 
+def pode_liberar(usuario):
+    """Soltar o atendimento que outro servidor deixou aberto: Coordenador e administrador do sistema."""
+    return usuario.is_authenticated and (usuario.is_superuser or usuario.cargo == 'COORDENADOR')
+
+
 def listas_de_chamada(unidade, dia):
-    """As duas filas do dia na unidade (administrativa e psicossocial), cada uma já na ordem de chamada."""
+    """As duas filas do dia na unidade (administrativa e psicossocial), cada uma já na ordem de chamada.
+
+    Quem está em atendimento continua na lista, na mesma posição, mas não conta como aguardando
+    (`count`, `posicao` e `espera_max` olham só quem espera).
+    """
     administrativo, psicossocial = [], []
-    for item in Atendimento.objects.da_unidade(unidade).filter(data=dia, status__in=STATUS_FILA):
+    na_fila = Atendimento.objects.da_unidade(unidade).filter(data=dia, status__in=STATUS_FILA)
+    for item in na_fila.select_related('atendente'):
         (psicossocial if item.status in STATUS_PSICOSSOCIAL else administrativo).append(item)
 
     def ordem(item):
         return (item.nivel_prioridade, item.numero)
 
     def fila(chave, tipo, tone, itens):
-        esperas = [i.tempo_espera_min for i in itens if i.tempo_espera_min is not None]
+        ordenados = sorted(itens, key=ordem)
+        aguardando = [i for i in ordenados if not i.em_atendimento]
+        for item in ordenados:
+            item.posicao = None
+        for posicao, item in enumerate(aguardando, start=1):
+            item.posicao = posicao
+        esperas = [i.tempo_espera_min for i in aguardando if i.tempo_espera_min is not None]
         return {
             'chave': chave, 'titulo': tipo.label, 'tone': tone,
-            'itens': sorted(itens, key=ordem), 'count': len(itens),
+            'itens': ordenados, 'count': len(aguardando), 'em_atendimento': len(ordenados) - len(aguardando),
             'espera_max': max(esperas) if esperas else None,
         }
 

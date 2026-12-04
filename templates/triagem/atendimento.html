@@ -1,0 +1,67 @@
+{% extends 'base.html' %}
+{% block titulo %}Atendimento de {{ atendimento.nome }} - CRAS{% endblock %}
+{% block conteudo %}
+<div class="topo-pagina">
+    <div>
+        <h1>Atendimento</h1>
+        <p class="topo-sub">
+            <span class="material-symbols-outlined">confirmation_number</span>
+            Senha Nº {{ atendimento.numero }} · {{ fila }} · chegou às {{ atendimento.hora_entrada|time:'H:i'|default:'—' }}
+        </p>
+    </div>
+    <div class="topo-acoes">
+        <a class="btn btn-secundario" href="{% url 'triagem:filas' %}">
+            <span class="material-symbols-outlined">arrow_back</span> Voltar às filas
+        </a>
+    </div>
+</div>
+
+<section class="card card-pad">
+    <div class="resumo-chips">
+        <span class="chip"><span class="material-symbols-outlined">person</span> <strong>{{ atendimento.nome }}</strong></span>
+        <span class="chip"><span class="material-symbols-outlined">badge</span> CPF {{ atendimento.cpf|default:'não informado' }}</span>
+        {% if atendimento.etiqueta %}
+        <span class="chip"><span class="material-symbols-outlined">priority_high</span> {{ atendimento.etiqueta }}</span>
+        {% endif %}
+        <span class="chip"><span class="material-symbols-outlined">schedule</span> Atendendo desde {{ atendimento.iniciado_em|time:'H:i' }}{% if atendimento.atendente_id != request.user.pk %} ({{ atendimento.atendente }}){% endif %}</span>
+    </div>
+</section>
+
+<form method="post" action="{% url 'triagem:concluir' atendimento.pk %}" class="card card-pad">
+    {% csrf_token %}
+    <div class="campo">
+        <label for="tipo-atendimento">Tipo de atendimento <span class="obrigatorio">*</span></label>
+        <select name="tipo_atendimento" id="tipo-atendimento" class="form-select" required>
+            {% for valor, rotulo in tipos_atendimento %}
+            <option value="{{ valor }}"{% if valor == tipo_padrao %} selected{% endif %}>{{ rotulo }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <fieldset class="campo campo-grupo">
+        <legend>Motivos do atendimento</legend>
+        <div class="opcoes-marcar">
+            {% for motivo in motivos %}
+            <label class="opcao-marcar">
+                <input type="checkbox" name="motivo" value="{{ motivo }}">
+                <span>{{ motivo }}</span>
+            </label>
+            {% empty %}
+            <span class="texto-muted">Nenhum motivo cadastrado para esta unidade.</span>
+            {% endfor %}
+        </div>
+    </fieldset>
+    <div class="campo">
+        <label for="observacoes">Observações / Pendências</label>
+        <textarea name="observacoes" id="observacoes" class="form-control" rows="3"></textarea>
+    </div>
+    <div class="form-acoes">
+        <button class="btn btn-verde" type="submit">
+            <span class="material-symbols-outlined">check_circle</span> Concluir atendimento
+        </button>
+        <button class="btn btn-secundario" type="submit" formaction="{% url 'triagem:devolver' atendimento.pk %}" formnovalidate
+                onclick="return confirm('Devolver {{ atendimento.nome|escapejs }} à fila? O que foi marcado aqui não será gravado.')">
+            <span class="material-symbols-outlined">undo</span> Devolver à fila
+        </button>
+    </div>
+</form>
+{% endblock %}

@@ -9,7 +9,7 @@
                 <span class="material-symbols-outlined" style="font-size:14px">lock</span> Sem permissão
             </span>
             {% endif %}
-            <span class="badge-pill badge-{{ lista.tone }}">{{ lista.itens|length }} aguardando</span>
+            <span class="badge-pill badge-{{ lista.tone }}">{{ lista.count }} aguardando{% if lista.em_atendimento %} · {{ lista.em_atendimento }} em atendimento{% endif %}</span>
         </div>
     </div>
     {% if lista.itens %}
@@ -20,8 +20,8 @@
             </thead>
             <tbody>
                 {% for item in lista.itens %}
-                <tr{% if forloop.first %} class="proximo"{% endif %}>
-                    <td class="ordem">{{ forloop.counter }}º</td>
+                <tr{% if item.posicao == 1 %} class="proximo"{% elif item.em_atendimento %} class="em-atendimento"{% endif %}>
+                    <td class="ordem">{% if item.posicao %}{{ item.posicao }}º{% else %}—{% endif %}</td>
                     <td>Nº {{ item.numero }}</td>
                     <td><strong>{{ item.nome }}</strong></td>
                     <td>
@@ -31,10 +31,33 @@
                     </td>
                     <td>{{ item.hora_entrada|time:'H:i'|default:'—' }}</td>
                     <td class="acao">
-                        {% if item.pode %}
-                        <button class="btn btn-verde btn-sm" type="button" data-modal-abrir="#modal-atender-{{ item.id }}">
-                            <span class="material-symbols-outlined">volunteer_activism</span> Atender
-                        </button>
+                        {% if item.em_atendimento %}
+                            {% if item.minha %}
+                            <a class="btn btn-verde btn-sm" id="atender-{{ item.id }}" href="{% url 'triagem:atendimento' item.id %}">
+                                <span class="material-symbols-outlined">play_arrow</span> Continuar
+                            </a>
+                            {% else %}
+                            <div class="acao-pilha">
+                            <span class="badge-pill badge-azul"><span class="dot"></span>Em atendimento</span>
+                            <span class="atendente-linha">{{ item.atendente }}{% if item.minutos_em_atendimento is not None %} · há {{ item.minutos_em_atendimento }} min{% endif %}</span>
+                                {% if pode_liberar %}
+                                <form method="post" action="{% url 'triagem:devolver' item.id %}">
+                                    {% csrf_token %}
+                                    <button class="btn btn-secundario btn-sm" type="submit" id="liberar-{{ item.id }}"
+                                            onclick="return confirm('Liberar {{ item.nome|escapejs }}? Ela volta para a fila e {{ item.atendente|escapejs }} perde a reserva.')">
+                                        <span class="material-symbols-outlined">lock_open</span> Liberar
+                                    </button>
+                                </form>
+                                {% endif %}
+                            </div>
+                            {% endif %}
+                        {% elif item.pode %}
+                        <form method="post" action="{% url 'triagem:atender' item.id %}">
+                            {% csrf_token %}
+                            <button class="btn btn-verde btn-sm" type="submit" id="atender-{{ item.id }}">
+                                <span class="material-symbols-outlined">volunteer_activism</span> Atender
+                            </button>
+                        </form>
                         {% endif %}
                     </td>
                 </tr>
@@ -48,11 +71,3 @@
 </section>
 {% endfor %}
 </div>
-
-{% for lista in listas %}
-    {% for item in lista.itens %}
-        {% if item.pode %}
-            {% include 'triagem/_modal_atender.html' with item=item %}
-        {% endif %}
-    {% endfor %}
-{% endfor %}

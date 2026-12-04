@@ -18,10 +18,11 @@ def _indicadores(request, hoje):
 
     filas = listas_de_chamada(request.unidade, hoje)
     total_aguardando = sum(f['count'] for f in filas)
+    em_atendimento = sum(f['em_atendimento'] for f in filas)
     esperas = [
         item.tempo_espera_min
         for f in filas for item in f['itens']
-        if item.tempo_espera_min is not None
+        if not item.em_atendimento and item.tempo_espera_min is not None
     ]
     espera_media = int(sum(esperas) / len(esperas)) if esperas else 0
 
@@ -29,6 +30,7 @@ def _indicadores(request, hoje):
     indicadores = {
         'filas': filas,
         'total_aguardando': total_aguardando,
+        'em_atendimento': em_atendimento,
         'atendidos': atendidos,
         'total_hoje': total_hoje,
         'espera_media': espera_media,

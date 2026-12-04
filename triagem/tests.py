@@ -19,13 +19,21 @@ from dsf.models import Dsf
 from usuarios.models import Usuario
 from unidades.testing import unidade_de_teste
 
-from .models import Atendimento, listas_de_chamada, pode_atender
+from .models import Atendimento, listas_de_chamada, pode_atender, pode_liberar
 
 S = Atendimento.Status
 
 
 def criar_usuario(username, cargo=Usuario.Cargo.TECNICO_ADMINISTRATIVO, **extra):
     return Usuario.objects.create_user(username=username, password='x', unidade=unidade_de_teste(), cargo=cargo, **extra)
+
+
+def reservar_e_concluir(client, pessoa, dados=None):
+    """O que o servidor faz: clica em Atender (reserva) e depois conclui na página do atendimento."""
+    client.post(reverse('triagem:atender', args=[pessoa.pk]))
+    return client.post(
+        reverse('triagem:concluir', args=[pessoa.pk]), dados or {'tipo_atendimento': 'ATENDIMENTO ADMINISTRATIVO'},
+    )
 
 
 def momento(dia, hora):
@@ -118,8 +126,8 @@ class OrdemDeChamadaTests(TestCase):
         self.assertTrue(listas['psicossocial']['sem_permissao'])
         caio = Atendimento.objects.get(nome='Caio')
         gil = Atendimento.objects.get(nome='Gil')
-        self.assertContains(resp, f'id="modal-atender-{caio.pk}"')
-        self.assertNotContains(resp, f'id="modal-atender-{gil.pk}"')
+        self.assertContains(resp, f'action="{reverse("triagem:atender", args=[caio.pk])}"')
+        self.assertNotContains(resp, f'action="{reverse("triagem:atender", args=[gil.pk])}"')
 
     def test_tela_para_psicologo_libera_as_duas_listas(self):
         self.client.force_login(criar_usuario('psi', cargo=Usuario.Cargo.PSICOLOGO))
@@ -135,18 +143,53 @@ class OrdemDeChamadaTests(TestCase):
 
 
 class AtenderTests(TestCase):
-    """A3: ninguém é atendido duas vezes."""
+    """Reservar e concluir: ninguém é atendido duas vezes e dois servidores não atendem a mesma pessoa."""
 
     def setUp(self):
         self.tec = criar_usuario('tec')
         self.psi = criar_usuario('psi', cargo=Usuario.Cargo.PSICOLOGO)
-        self.pessoa = Atendimento.objects.create(unidade=unidade_de_teste(), nome='Maria')
-        self.url = reverse('triagem:atender', args=[self.pessoa.pk])
-        self.dados = {'tipo_atendimento': 'ORIENTAÇÃO', 'motivo': 'DMAE', 'observacoes': 'ok'}
+        self.coord = criar_usuario('coord', cargo=Usuario.Cargo.COORDENADOR)
+        self.pessoa = Atendimento.objects.create(unidade=unidade_de_teste(), nome='Maria', cpf='52998224725')
+        pk = self.pessoa.pk
+        self.atender = reverse('triagem:atender', args=[pk])
+        self.pagina = reverse('triagem:atendimento', args=[pk])
+        self.concluir = reverse('triagem:concluir', args=[pk])
+        self.devolver = reverse('triagem:devolver', args=[pk])
+        self.dados = {'tipo_atendimento': 'ATENDIMENTO PSICOSSOCIAL', 'motivo': 'DMAE', 'observacoes': 'ok'}
 
-    def test_atender_marca_atendido_e_cria_um_registro(self):
-        self.client.force_login(self.tec)
-        self.client.post(self.url, self.dados)
+    def reservar(self, usuario):
+        self.client.force_login(usuario)
+        return self.client.post(self.atender)
+
+    def test_atender_reserva_a_pessoa_e_abre_a_pagina_do_atendimento(self):
+        self.assertRedirects(self.reservar(self.tec), self.pagina)
+        self.pessoa.refresh_from_db()
+        self.assertEqual(self.pessoa.atendente, self.tec)
+        self.assertIsNotNone(self.pessoa.iniciado_em)
+        self.assertEqual(self.pessoa.status, S.AGUARDANDO)  # continua na fila, só reservada
+        self.assertTrue(self.pessoa.em_atendimento)
+        self.assertFalse(RegistroAtendimento.objects.exists())
+
+    def test_pagina_mostra_a_pessoa_so_os_dois_tipos_e_os_motivos_da_unidade(self):
+        self.reservar(self.tec)
+        resp = self.client.get(self.pagina)
+        for trecho in ('Maria', '52998224725', 'Senha Nº', 'Concluir atendimento', 'Devolver à fila', 'value="DMAE"'):
+            self.assertContains(resp, trecho)
+        self.assertContains(resp, 'value="ATENDIMENTO ADMINISTRATIVO" selected')
+        self.assertContains(resp, 'value="ATENDIMENTO PSICOSSOCIAL"')
+        for ausente in ('<option value="ORIENTAÇÃO"', '<option value="OUTRO"', 'value="SEGUNDA VIA RG"', 'name="motivo" value="PSICOSSOCIAL"'):
+            self.assertNotContains(resp, ausente)
+
+    def test_pagina_de_pessoa_da_fila_psicossocial_vem_com_o_tipo_psicossocial(self):
+        psico = Atendimento.objects.create(unidade=unidade_de_teste(), nome='João', status=S.AGUARDANDO_PSICO)
+        self.client.force_login(self.psi)
+        self.client.post(reverse('triagem:atender', args=[psico.pk]))
+        resp = self.client.get(reverse('triagem:atendimento', args=[psico.pk]))
+        self.assertContains(resp, 'value="ATENDIMENTO PSICOSSOCIAL" selected')
+
+    def test_concluir_marca_atendido_e_cria_um_registro(self):
+        self.reservar(self.tec)
+        self.client.post(self.concluir, self.dados)
         self.pessoa.refresh_from_db()
         self.assertEqual(self.pessoa.status, S.ATENDIDO)
         self.assertEqual(self.pessoa.servidor1, self.tec)
@@ -154,50 +197,209 @@ class AtenderTests(TestCase):
         registro = RegistroAtendimento.objects.get()
         self.assertEqual(registro.atendimento_origem, self.pessoa)
         self.assertEqual(registro.responsavel, self.tec)
-        self.assertEqual(registro.tipo_atendimento, 'ORIENTAÇÃO')
+        self.assertEqual(registro.tipo_atendimento, 'ATENDIMENTO PSICOSSOCIAL')
+        self.assertEqual(registro.motivo, 'DMAE')
         self.assertEqual(registro.hora_atendimento, self.pessoa.hora_atendimento)
 
-    def test_segundo_post_nao_duplica_nem_troca_o_servidor(self):
-        self.client.force_login(self.tec)
-        self.client.post(self.url, self.dados)
+    def test_segundo_servidor_nao_reserva_quem_ja_esta_em_atendimento(self):
+        self.reservar(self.tec)
         self.client.force_login(self.psi)
-        resp = self.client.post(self.url, self.dados, follow=True)
+        resp = self.client.post(self.atender, follow=True)
+        self.assertContains(resp, 'tec já está atendendo Maria')
+        self.pessoa.refresh_from_db()
+        self.assertEqual(self.pessoa.atendente, self.tec)
+
+    def test_quem_reservou_continua_de_onde_parou(self):
+        self.reservar(self.tec)
+        self.assertRedirects(self.client.post(self.atender), self.pagina)
+
+    def test_corrida_na_reserva_so_um_servidor_leva(self):
+        # O 2º servidor leu a pessoa sem atendente, mas o 1º reservou antes dele.
+        obsoleto = Atendimento.objects.get(pk=self.pessoa.pk)
+        Atendimento.objects.filter(pk=self.pessoa.pk).update(atendente=self.psi, iniciado_em=timezone.now())
+        atual = Atendimento.objects.select_related('servidor1', 'atendente').get(pk=self.pessoa.pk)
+        self.client.force_login(self.tec)
+        with mock.patch('triagem.views._atendimento_da_unidade', side_effect=[obsoleto, atual]):
+            resp = self.client.post(self.atender, follow=True)
+        self.assertContains(resp, 'psi já está atendendo Maria')
+        self.pessoa.refresh_from_db()
+        self.assertEqual(self.pessoa.atendente, self.psi)
+
+    def test_so_quem_reservou_e_o_administrador_abrem_a_pagina(self):
+        self.reservar(self.tec)
+        self.client.force_login(self.psi)
+        self.assertRedirects(self.client.get(self.pagina), reverse('triagem:filas'))
+        self.client.force_login(self.coord)
+        self.assertRedirects(self.client.get(self.pagina), reverse('triagem:filas'))
+        self.client.force_login(criar_usuario('root', cargo=None, is_superuser=True))
+        self.assertEqual(self.client.get(self.pagina).status_code, 200)
+
+    def test_pagina_sem_reserva_manda_clicar_em_atender(self):
+        self.client.force_login(self.tec)
+        resp = self.client.get(self.pagina, follow=True)
+        self.assertRedirects(resp, reverse('triagem:filas'))
+        self.assertContains(resp, 'Clique em Atender para começar')
+
+    def test_so_quem_reservou_conclui(self):
+        self.reservar(self.tec)
+        self.client.force_login(self.psi)
+        resp = self.client.post(self.concluir, self.dados, follow=True)
+        self.assertContains(resp, 'não está mais com você')
+        self.assertFalse(RegistroAtendimento.objects.exists())
+        self.pessoa.refresh_from_db()
+        self.assertEqual(self.pessoa.status, S.AGUARDANDO)
+
+    def test_segundo_concluir_nao_duplica_nem_troca_o_servidor(self):
+        self.reservar(self.tec)
+        self.client.post(self.concluir, self.dados)
+        self.client.force_login(self.psi)
+        resp = self.client.post(self.concluir, self.dados, follow=True)
         self.assertEqual(RegistroAtendimento.objects.count(), 1)
         self.pessoa.refresh_from_db()
         self.assertEqual(self.pessoa.servidor1, self.tec)
         self.assertContains(resp, 'já foi atendido(a) por tec')
 
-    def test_corrida_entre_dois_servidores_gera_um_registro_so(self):
-        # O 2º servidor leu a pessoa ainda AGUARDANDO, mas o 1º gravou antes dele.
-        obsoleto = Atendimento.objects.get(pk=self.pessoa.pk)
-        Atendimento.objects.filter(pk=self.pessoa.pk).update(status=S.ATENDIDO, servidor1=self.psi)
+    def test_concluir_sem_reserva_nao_grava_nada(self):
         self.client.force_login(self.tec)
-        with mock.patch('triagem.views.get_object_or_404', return_value=obsoleto):
-            resp = self.client.post(self.url, self.dados, follow=True)
+        self.client.post(self.concluir, self.dados)
         self.assertFalse(RegistroAtendimento.objects.exists())
+
+    def test_devolver_solta_a_reserva_e_mantem_a_prioridade(self):
+        idoso = Atendimento.objects.create(unidade=unidade_de_teste(), nome='Lia', status=S.AGUARDANDO_80)
+        self.client.force_login(self.tec)
+        self.client.post(reverse('triagem:atender', args=[idoso.pk]))
+        resp = self.client.post(reverse('triagem:devolver', args=[idoso.pk]), follow=True)
+        self.assertContains(resp, 'Lia voltou para a fila')
+        idoso.refresh_from_db()
+        self.assertIsNone(idoso.atendente)
+        self.assertIsNone(idoso.iniciado_em)
+        self.assertEqual(idoso.status, S.AGUARDANDO_80)
+
+    def test_devolver_de_outro_so_coordenador_e_administrador(self):
+        self.reservar(self.tec)
+        self.client.force_login(self.psi)
+        resp = self.client.post(self.devolver, follow=True)
+        self.assertContains(resp, 'Só quem está atendendo, o Coordenador ou o administrador')
         self.pessoa.refresh_from_db()
-        self.assertEqual(self.pessoa.servidor1, self.psi)
-        self.assertContains(resp, 'acabou de ser atendido(a) por outro servidor')
+        self.assertEqual(self.pessoa.atendente, self.tec)
+
+        self.client.force_login(self.coord)
+        resp = self.client.post(self.devolver, follow=True)
+        self.assertContains(resp, 'foi liberado(a): estava com tec')
+        self.pessoa.refresh_from_db()
+        self.assertIsNone(self.pessoa.atendente)
+
+    def test_administrador_conclui_o_atendimento_reservado_por_outro(self):
+        self.reservar(self.tec)
+        root = criar_usuario('root', cargo=None, is_superuser=True)
+        self.client.force_login(root)
+        self.client.post(self.concluir, self.dados)
+        self.pessoa.refresh_from_db()
+        self.assertEqual((self.pessoa.status, self.pessoa.servidor1), (S.ATENDIDO, root))
 
     def test_tecnico_nao_atende_fila_psicossocial(self):
         psico = Atendimento.objects.create(unidade=unidade_de_teste(), nome='João', status=S.AGUARDANDO_PSICO)
         self.client.force_login(self.tec)
-        self.client.post(reverse('triagem:atender', args=[psico.pk]), self.dados)
+        self.client.post(reverse('triagem:atender', args=[psico.pk]))
         psico.refresh_from_db()
         self.assertEqual(psico.status, S.AGUARDANDO_PSICO)
-        self.assertFalse(RegistroAtendimento.objects.exists())
+        self.assertIsNone(psico.atendente)
 
-    def test_tipo_de_atendimento_invalido_vira_administrativo(self):
+    def test_tipo_que_nao_e_oferecido_vira_administrativo(self):
+        for tipo in ('QUALQUER COISA', 'ORIENTAÇÃO', 'OUTRO'):
+            pessoa = Atendimento.objects.create(unidade=unidade_de_teste(), nome=f'P {tipo}')
+            reservar_e_concluir(self.client_logado(), pessoa, {'tipo_atendimento': tipo})
+            self.assertEqual(
+                RegistroAtendimento.objects.get(atendimento_origem=pessoa).tipo_atendimento,
+                'ATENDIMENTO ADMINISTRATIVO',
+            )
+
+    def client_logado(self):
         self.client.force_login(self.tec)
-        self.client.post(self.url, {**self.dados, 'tipo_atendimento': 'QUALQUER COISA'})
-        self.assertEqual(RegistroAtendimento.objects.get().tipo_atendimento, 'ATENDIMENTO ADMINISTRATIVO')
+        return self.client
 
-    def test_pode_atender_recusa_quem_nao_esta_em_fila(self):
+    def test_pode_atender_e_pode_liberar(self):
         root = criar_usuario('root', cargo=None, is_superuser=True)
         self.assertFalse(pode_atender(root, S.ATENDIDO))
         self.assertFalse(pode_atender(self.psi, S.ATENDIDO_TRIAGEM))
         self.assertTrue(pode_atender(root, S.AGUARDANDO_PSICO))
         self.assertTrue(pode_atender(self.tec, S.AGUARDANDO_60))
+        self.assertTrue(pode_atender(self.coord, S.AGUARDANDO_PSICO))  # Coordenador atende as duas filas
+        self.assertFalse(pode_atender(self.tec, S.AGUARDANDO_PSICO))
+        self.assertEqual([pode_liberar(u) for u in (root, self.coord, self.psi, self.tec)], [True, True, False, False])
+
+
+class EmAtendimentoNasFilasTests(TestCase):
+    """Quem está em atendimento fica na lista, mas não conta como aguardando."""
+
+    def setUp(self):
+        self.unidade = unidade_de_teste()
+        self.hoje = timezone.localdate()
+        self.tec = criar_usuario('tec')
+        self.psi = criar_usuario('psi', cargo=Usuario.Cargo.PSICOLOGO)
+        self.coord = criar_usuario('coord', cargo=Usuario.Cargo.COORDENADOR)
+        self.maria = Atendimento.objects.create(unidade=self.unidade, nome='Maria')
+        self.joao = Atendimento.objects.create(unidade=self.unidade, nome='João')
+        self.ana = Atendimento.objects.create(unidade=self.unidade, nome='Ana', status=S.AGUARDANDO_60)
+        Atendimento.objects.filter(pk=self.joao.pk).update(
+            atendente=self.psi, iniciado_em=timezone.now() - timezone.timedelta(minutes=7),
+        )
+
+    def administrativa(self):
+        return next(l for l in listas_de_chamada(self.unidade, self.hoje) if l['chave'] == 'administrativo')
+
+    def test_fica_na_mesma_posicao_e_nao_conta_como_aguardando(self):
+        fila = self.administrativa()
+        self.assertEqual([(i.nome, i.posicao) for i in fila['itens']], [('Ana', 1), ('Maria', 2), ('João', None)])
+        self.assertEqual((fila['count'], fila['em_atendimento']), (2, 1))
+
+    def test_para_os_outros_mostra_quem_esta_atendendo_e_sem_botao(self):
+        self.client.force_login(self.tec)
+        resp = self.client.get(reverse('triagem:filas'))
+        self.assertContains(resp, 'Em atendimento')
+        self.assertContains(resp, 'psi · há 7 min')
+        self.assertContains(resp, '2 aguardando · 1 em atendimento')
+        self.assertNotContains(resp, f'action="{reverse("triagem:atender", args=[self.joao.pk])}"')
+        self.assertContains(resp, f'action="{reverse("triagem:atender", args=[self.maria.pk])}"')
+        self.assertNotContains(resp, 'Liberar')  # servidor comum não libera
+
+    def test_para_quem_esta_atendendo_o_botao_vira_continuar(self):
+        self.client.force_login(self.psi)
+        resp = self.client.get(reverse('triagem:filas'))
+        self.assertContains(resp, f'href="{reverse("triagem:atendimento", args=[self.joao.pk])}"')
+        self.assertContains(resp, 'Continuar')
+        self.assertNotContains(resp, 'psi · há')
+
+    def test_coordenador_ve_o_botao_liberar(self):
+        self.client.force_login(self.coord)
+        resp = self.client.get(reverse('triagem:filas'))
+        self.assertContains(resp, f'action="{reverse("triagem:devolver", args=[self.joao.pk])}"')
+        self.assertContains(resp, 'Liberar')
+
+    def test_a_tela_atualizada_mostra_a_reserva_dos_outros(self):
+        self.client.force_login(self.tec)
+        url = reverse('triagem:filas_atualizar')
+        antes = self.client.get(url, {'unidade': self.unidade.pk}).json()
+        self.assertIn('psi · há', antes['html'])
+        Atendimento.objects.filter(pk=self.maria.pk).update(atendente=self.coord, iniciado_em=timezone.now())
+        depois = self.client.get(url, {'unidade': self.unidade.pk, 'versao': antes['versao']}).json()
+        self.assertNotEqual(depois['versao'], antes['versao'])
+        self.assertIn('coord · há', depois['html'])
+
+    def test_painel_nao_conta_em_atendimento_como_aguardando(self):
+        self.client.force_login(self.tec)
+        painel = self.client.get(reverse('inicio')).context
+        self.assertEqual((painel['total_aguardando'], painel['em_atendimento']), (2, 1))
+        self.assertEqual(painel['total_hoje'], 3)
+        self.assertContains(self.client.get(reverse('inicio')), '<strong>1</strong> em atendimento')
+
+    def test_controle_mostra_quem_esta_em_atendimento(self):
+        self.client.force_login(self.tec)
+        self.assertContains(self.client.get(reverse('triagem:controle')), 'Em atendimento · psi')
+
+    def test_tap_continua_contando_quem_esta_em_atendimento(self):
+        self.client.force_login(self.tec)
+        self.assertEqual(self.client.get(reverse('tap:mensal')).context['total'], 3)
 
 
 class NumeracaoTests(TestCase):
@@ -439,7 +641,7 @@ class AtualizacaoDasFilasTests(TestCase):
         self.assertNotEqual(com_joao['versao'], antes['versao'])
         self.assertLess(com_joao['html'].index('João'), com_joao['html'].index('Maria'))  # 80+ vai na frente
 
-        self.client.post(reverse('triagem:atender', args=[maria.pk]), {'tipo_atendimento': 'OUTRO'})
+        reservar_e_concluir(self.client, maria)
         sem_maria = self.consultar(versao=com_joao['versao'])
         self.assertNotIn('Maria', sem_maria['html'])
         self.assertNotEqual(sem_maria['versao'], com_joao['versao'])
@@ -455,9 +657,11 @@ class AtualizacaoDasFilasTests(TestCase):
 
     def test_botao_atender_so_aparece_para_quem_pode(self):
         Atendimento.objects.create(unidade=self.unidade, nome='Psi', status=S.AGUARDANDO_PSICO)
-        self.assertNotIn('modal-atender', self.consultar()['html'])  # o Administrativo não atende a psicossocial
+        psico = Atendimento.objects.get(nome='Psi')
+        botao = reverse('triagem:atender', args=[psico.pk])
+        self.assertNotIn(botao, self.consultar()['html'])  # o Administrativo não atende a psicossocial
         self.client.force_login(criar_usuario('psi', cargo=Usuario.Cargo.PSICOLOGO))
-        self.assertIn('modal-atender', self.consultar()['html'])
+        self.assertIn(botao, self.consultar()['html'])
 
     def test_controle_so_atualiza_sozinho_no_dia_de_hoje(self):
         hoje = timezone.localdate()
@@ -473,7 +677,7 @@ class AtualizacaoDasFilasTests(TestCase):
         url = reverse('triagem:controle_atualizar')
         antes = self.consultar(url, data=f'{timezone.localdate():%Y-%m-%d}')
         self.assertIn('Maria', antes['html'])
-        self.client.post(reverse('triagem:atender', args=[maria.pk]), {'tipo_atendimento': 'OUTRO'})
+        reservar_e_concluir(self.client, maria)
         depois = self.consultar(url, data=f'{timezone.localdate():%Y-%m-%d}', versao=antes['versao'])
         self.assertNotEqual(depois['versao'], antes['versao'])
         self.assertIn('ATENDIDO', depois['html'])
@@ -583,13 +787,13 @@ class TriagemFilaEPrioridadeTests(TestCase):
         self.assertFalse(Atendimento.objects.exists())
 
 
-class MotivosDoAtendimentoTests(TestCase):
+class MotivosNoAtendimentoTests(TestCase):
     def setUp(self):
         self.client.force_login(criar_usuario('tec'))
         self.pessoa = Atendimento.objects.create(unidade=unidade_de_teste(), nome='Maria')
 
-    def test_atender_aceita_varios_motivos_na_ordem_da_lista(self):
-        self.client.post(reverse('triagem:atender', args=[self.pessoa.pk]), {
+    def test_concluir_aceita_varios_motivos_na_ordem_da_lista(self):
+        reservar_e_concluir(self.client, self.pessoa, {
             'tipo_atendimento': 'ATENDIMENTO ADMINISTRATIVO',
             'motivo': ['SOLICITAÇÃO DE CESTA BÁSICA', 'INVENTADO', 'ATUALIZAÇÃO CADASTRAL - CADÚNICO'],
         })
@@ -597,15 +801,12 @@ class MotivosDoAtendimentoTests(TestCase):
         self.assertEqual(registro.motivo, 'ATUALIZAÇÃO CADASTRAL - CADÚNICO; SOLICITAÇÃO DE CESTA BÁSICA')
         self.assertEqual(registro.motivos, ['ATUALIZAÇÃO CADASTRAL - CADÚNICO', 'SOLICITAÇÃO DE CESTA BÁSICA'])
 
-    def test_lista_tem_os_motivos_novos_e_cesta_basica_renomeada(self):
-        novos = ['ORIENTAÇÃO BPC', 'CARTEIRINHA DO IDOSO', 'ORIENTAÇÕES PASSE LIVRE',
-                 'SOLICITAÇÃO DE CADASTRO EM DOMICÍLIO', 'PRÓ-PÃO', 'SOLICITAÇÃO DE CESTA BÁSICA']
-        for motivo in novos:
-            self.assertIn(motivo, RegistroAtendimento.MOTIVOS)
-        self.assertNotIn('CESTA BÁSICA', RegistroAtendimento.MOTIVOS)
-        self.assertEqual(RegistroAtendimento.MOTIVOS[-1], 'OUTRO')
-        html = self.client.get(reverse('triagem:filas')).content.decode()
-        self.assertIn('name="motivo" value="ORIENTAÇÕES PASSE LIVRE"', html)
+    def test_pagina_do_atendimento_tem_os_motivos_da_lista_inicial(self):
+        self.client.post(reverse('triagem:atender', args=[self.pessoa.pk]))
+        html = self.client.get(reverse('triagem:atendimento', args=[self.pessoa.pk])).content.decode()
+        for motivo in ('ORIENTAÇÕES PASSE LIVRE', 'PRÓ-PÃO', 'SOLICITAÇÃO DE CESTA BÁSICA', 'ORIENTAÇÃO BPC'):
+            self.assertIn(f'name="motivo" value="{motivo}"', html)
+        self.assertNotIn('value="CESTA BÁSICA"', html)
 
     def test_migracao_renomeia_so_o_item_exato(self):
         migracao = import_module('atendimentos.migrations.0005_renomeia_motivo_cesta_basica')
@@ -615,11 +816,3 @@ class MotivosDoAtendimentoTests(TestCase):
         self.assertEqual(trocar('SOLICITAÇÃO DE CESTA BÁSICA', migracao.ANTIGO, migracao.NOVO),
                          'SOLICITAÇÃO DE CESTA BÁSICA')  # já estava com o nome novo: não duplica
         self.assertEqual(trocar('DMAE', migracao.ANTIGO, migracao.NOVO), 'DMAE')
-
-    def test_modal_marca_o_tipo_conforme_a_fila(self):
-        Atendimento.objects.create(unidade=unidade_de_teste(), nome='Psi', status=S.AGUARDANDO_PSICO)
-        self.client.force_login(criar_usuario('psi', cargo=Usuario.Cargo.PSICOLOGO))
-        html = self.client.get(reverse('triagem:filas')).content.decode()
-        self.assertEqual(html.count('value="ATENDIMENTO ADMINISTRATIVO" selected'), 1)
-        self.assertEqual(html.count('value="ATENDIMENTO PSICOSSOCIAL" selected'), 1)
-        self.assertEqual(html.count('name="motivo" value="DMAE"'), 2)

@@ -1,6 +1,6 @@
 # Plano de implementação: atendimento em tela própria, histórico do atendido e visitas
 
-> **Situação (04/12/2026): proposta em ordem de execução, aguardando as decisões da seção 5.** Nada foi implementado.
+> **Situação (04/12/2026): decisões respondidas; etapas 1 e 2 prontas no localhost (ainda não publicadas na VPS). As etapas 3 a 7 estão por fazer.**
 
 ## 1. Ordem de execução
 
@@ -35,18 +35,19 @@ Por que essa ordem:
 
 ## 3. Etapas
 
-### Etapa 1: Tipos de atendimento e motivos configuráveis
+### Etapa 1: Tipos de atendimento e motivos configuráveis (feita no localhost em 04/12/2026)
 
 - **Tipos:** o formulário passa a oferecer só *Atendimento administrativo* e *Atendimento psicossocial* (já vem marcado conforme a fila). *Orientação* e *Outro* continuam apenas para exibir os registros antigos.
 - **Motivos:** viram uma tabela (`MotivoDoAtendimento`), em vez de lista no código.
   - Valores iniciais: a lista atual **sem** *Psicossocial* e *Segunda via RG*.
-  - Tela em *Administrador → Motivos do atendimento*: criar e remover, só para o administrador do sistema.
+  - **Cada unidade tem a sua lista** (decisão 4). Toda unidade nova já nasce com os valores iniciais.
+  - Tela em *Administrador → Motivos do atendimento*, na unidade escolhida: criar e remover, só para o administrador do sistema.
   - Remover não mexe no histórico, porque cada atendimento guarda o texto do motivo. Por isso a tela não renomeia: um nome novo não alcançaria os registros antigos.
   - "Outro" fica sempre por último.
 - **Também ajusta:** a demonstração (`demo_triagens`) e a importação, que usam a lista antiga.
 - **Cuidado:** os registros antigos com *Psicossocial* e *Segunda via RG* continuam existindo; só deixam de ser oferecidos.
 
-### Etapa 2: Atendimento em tela própria, com reserva
+### Etapa 2: Atendimento em tela própria, com reserva (feita no localhost em 04/12/2026)
 
 **Reserva ("Em atendimento")**
 
@@ -128,18 +129,18 @@ Por que essa ordem:
 
 As demais regras continuam as de hoje. A matriz fecha a pendência de permissões só para o que foi pedido aqui.
 
-## 5. Decisões pendentes
+## 5. Decisões (respondidas em 04/12/2026)
 
-| # | Pergunta | Recomendação | Bloqueia |
-|---|---|---|---|
-| 1 | Voltar o cargo **Coordenador**, com as permissões da seção 4? | Sim | Etapas 2 e 6 |
-| 2 | O **CPF passa a ser obrigatório** na triagem? | Sim, com a opção explícita "Pessoa sem CPF" (fica fora do histórico até informar o CPF) | Etapa 3 |
-| 3 | **Atendimento esquecido** (aba fechada): como liberar? | Sem limite automático de tempo; aparece "há X min" e o Coordenador ou o administrador liberam | Etapa 2 |
-| 4 | **Motivos:** uma lista para todas as unidades ou uma por unidade? | Uma só, para todas | Etapa 1 |
-| 5 | **Certidão:** o que preencher com o atendido? | Só *Quem solicitou* (o CPF da ficha é de quem está no registro civil) | Etapa 5 |
-| 6 | **Quem vê** o histórico do atendido? | Todos da unidade (o conteúdo de cada ficha segue as regras da ficha) | Etapa 4 |
-| 7 | **Data autocomplete** da visita: entendi como já vir com hoje e agora, editáveis. Confere? | Sim | Etapa 6 |
-| 8 | Quem está **em atendimento** continua na lista? | Sim, na mesma posição, com a etiqueta e sem contar como aguardando | Etapa 2 |
+| # | Pergunta | Resposta |
+|---|---|---|
+| 1 | Voltar o cargo **Coordenador**? | **Sim**, com acesso a tudo, **só na unidade dele**. As permissões de cada cargo serão trazidas depois |
+| 2 | **CPF obrigatório** na triagem? | **Sim**, com a opção "Pessoa sem CPF" (etapa 3) |
+| 3 | **Atendimento esquecido**: como liberar? | Sem limite automático; aparece "há X min"; Coordenador e administrador liberam |
+| 4 | **Motivos**: uma lista ou uma por unidade? | **Uma por unidade** ("mesmo padrão de hoje, cada unidade com a sua lista"; a recomendação era lista única) |
+| 5 | **Certidão**: o que preencher com o atendido? | Só *Quem solicitou* |
+| 6 | **Quem vê** o histórico do atendido? | Todos da unidade, por enquanto |
+| 7 | **Data autocomplete** da visita | Já vir com hoje e agora, editáveis |
+| 8 | Quem está **em atendimento** continua na lista? | Sim |
 
 ## 6. Riscos e cuidados
 

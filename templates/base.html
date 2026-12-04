@@ -81,10 +81,11 @@
         {% endif %}
         {% if user.is_superuser %}
         <details class="menu-admin">
-            <summary class="admin-botao {% if request.resolver_match.namespace == 'usuarios' or request.resolver_match.namespace == 'unidades' %}ativo{% endif %}">Administrador <span class="material-symbols-outlined seta-menu" aria-hidden="true">expand_more</span></summary>
+            <summary class="admin-botao {% if request.resolver_match.namespace == 'usuarios' or request.resolver_match.namespace == 'unidades' or request.resolver_match.view_name|startswith:'atendimentos:motivo' %}ativo{% endif %}">Administrador <span class="material-symbols-outlined seta-menu" aria-hidden="true">expand_more</span></summary>
             <div class="menu-admin-itens">
                 <a class="sidebar-link {% if request.resolver_match.view_name|startswith:'usuarios' %}ativo{% endif %}" href="{% url 'usuarios:lista' %}"><span class="material-symbols-outlined" aria-hidden="true">manage_accounts</span> Usuários</a>
                 <a class="sidebar-link {% if request.resolver_match.namespace == 'unidades' %}ativo{% endif %}" href="{% url 'unidades:lista' %}"><span class="material-symbols-outlined" aria-hidden="true">domain</span> Unidades</a>
+                <a class="sidebar-link {% if request.resolver_match.view_name|startswith:'atendimentos:motivo' %}ativo{% endif %}" href="{% url 'atendimentos:motivos' %}"><span class="material-symbols-outlined" aria-hidden="true">checklist</span> Motivos do atendimento</a>
             </div>
         </details>
         {% else %}
