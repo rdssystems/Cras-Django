@@ -5,6 +5,7 @@
 1. **Leia este arquivo inteiro antes de qualquer mudança.** O Claude Code o carrega no início da sessão; se ele for editado durante a sessão, leia de novo.
 2. **Para detalhes**, use o [MAPA_DO_PROJETO.md](MAPA_DO_PROJETO.md): diagrama de modelos, tabela de rotas, histórico de bugs (A1–A7, C1–C2) e achados de risco (B1–B12).
    - Para tudo sobre **várias unidades**, leia o [PLANO_MULTIUNIDADE.md](PLANO_MULTIUNIDADE.md).
+   - Para a próxima leva (atendimento em tela própria, histórico do atendido, visitas e entrevistas), leia o [PLANO_ATENDIMENTO_E_HISTORICO.md](PLANO_ATENDIMENTO_E_HISTORICO.md).
 3. **Depois de toda mudança, atualize este arquivo na mesma tarefa.** Vale para mudança de comportamento, modelo, rota, regra de negócio, comando, dependência, convenção ou decisão do usuário.
    - Também atualize o MAPA quando a mudança tocar modelos, rotas, regras ou achados.
    - Registre decisões com data (DD/MM/AAAA) na seção 11.
@@ -365,11 +366,13 @@ Toda mudança de regra deve vir com teste.
 | 01/12/2026 | O usuário aprovou as recomendações do plano: **uma unidade por conta**, **só o administrador do sistema cria contas e unidades**, painel geral **depois** e **isolamento total**. Escolhas do agente: bloqueio da troca de unidade em outra aba, `/admin/` só para o administrador, `--unidade` obrigatório na importação e sufixo nos usuários de demonstração. |
 | 01/12/2026 | O usuário mandou publicar a multiunidade na VPS e, em seguida, fazer a **cópia de segurança automática** e o **limite de tentativas de senha**. Publicado no mesmo dia (commit `9cd365f`), com cópia do banco antes: tudo ficou no CRAS Morumbi. |
 | 02/12/2026 | O usuário pediu a **atualização automática das filas de cada unidade** (a cada poucos segundos) e a melhoria da lista de Atendimentos: **mostrar pouco e deixar as listas grandes só para o administrador**. Feito: Filas, Controle de hoje e indicadores do Painel se atualizam sozinhos; Atendimentos mostra um dia por vez, 25 por página, e só o administrador vê todas as datas (50 por página). Os intervalos (5, 10 e 15 s) e o limite de um dia para os demais foram escolha do agente. Cópia de segurança automática e limite de tentativas de senha ficam para depois. |
+| 04/12/2026 | O usuário pediu para **estruturar em ordem de execução**: *Em atendimento* na fila (dois usuários não atendem a mesma pessoa), página do atendimento no lugar da janela com atalhos dos formulários, tipos e motivos configuráveis, histórico do atendido por CPF, Visita Domiciliar e Entrevista Domiciliar (e o cargo **Coordenador** de volta). Plano em [PLANO_ATENDIMENTO_E_HISTORICO.md](PLANO_ATENDIMENTO_E_HISTORICO.md), em 7 etapas, aguardando 8 decisões. **Nada implementado.** CPF verificado: o cálculo está correto e colar com pontuação funciona; a fraqueza é o CPF opcional. |
 | 02/12/2026 | O usuário pediu o **TAP calculado**: soma das duas filas (administrativa e psicossocial) do dia, sem as pessoas marcadas com *Orientações Realizadas na triagem*, mostrando só o que foi contabilizado (nada de campos para digitar). Escolha do agente: contar todo mundo que entrou numa fila, tenha sido atendido ou não (se o usuário quiser só os já atendidos, é trocar o filtro); a tabela antiga com os valores digitados foi **apagada** na mesma data, a pedido (migração `tap/0004`). |
 
 ## 12. Pendências (próximos passos)
 
 0. **Cópia de segurança automática da VPS e limite de tentativas de senha no login** (pedidos de 01/12/2026, são os próximos).
+0.1. **Plano do atendimento em tela própria, histórico do atendido e visitas:** [PLANO_ATENDIMENTO_E_HISTORICO.md](PLANO_ATENDIMENTO_E_HISTORICO.md), aguardando as 8 decisões da seção 5 dele. Nada implementado.
 1. **Permissões por cargo:** aguarda a resposta do usuário. Hoje, a sugestão do agente é:
    - Psicólogo(a) e Assistente Social continuam atendendo a fila administrativa.
    - O Administrativo continua vendo os nomes da fila psicossocial.
