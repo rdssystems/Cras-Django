@@ -411,6 +411,8 @@ Toda mudança de regra deve vir com teste.
 
 ## 12. Pendências (próximos passos)
 
+**Formulário de consulta do CadÚnico (07/12/2026):** na página do atendimento, os motivos de cadastro novo e atualização abrem uma ficha para preencher os campos 1 a 3 e imprimir ou salvar em PDF. O campo 4 e as consultas extras saem em branco. A ficha não é salva no banco; a tela avisa e pede confirmação antes de concluir. Ainda não publicado na VPS.
+
 0. **Cópia de segurança fora da VPS** (Cloudflare R2 com cifragem `age`): aguarda o usuário criar a conta, o bucket e o token, e gerar a chave pública (ver a conversa de 02/12/2026). A cópia diária local e o limite de tentativas de senha já estão no ar (7.1 e 7.2).
 0.1. **Plano do atendimento em tela própria, histórico do atendido e visitas:** [PLANO_ATENDIMENTO_E_HISTORICO.md](PLANO_ATENDIMENTO_E_HISTORICO.md). **Etapas 1, 2 e 3 feitas** (tipos e motivos por unidade, reserva "Em atendimento", página do atendimento, cargo Coordenador e o atendido por CPF). Faltam: 4 (histórico do atendido), 5 (atalhos dos formulários), 6 (Visita Domiciliar) e 7 (Entrevista Domiciliar).
 1. **Permissões por cargo:** aguarda a resposta do usuário. Hoje, a sugestão do agente é:

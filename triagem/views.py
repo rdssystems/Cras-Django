@@ -143,6 +143,7 @@ def atendimento(request, pk):
         'tipo_padrao': RegistroAtendimento.Tipo.PSICOSSOCIAL if psicossocial else RegistroAtendimento.Tipo.ADMINISTRATIVO,
         'fila': TipoFila.PSICOSSOCIAL.label if psicossocial else TipoFila.ADMINISTRATIVO.label,
         'motivos': motivos_da_unidade(request.unidade),
+        'hoje_consulta': timezone.localdate(),
     })
 
 

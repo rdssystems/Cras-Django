@@ -54,15 +54,21 @@
         <legend>Motivos do atendimento</legend>
         <div class="opcoes-marcar">
             {% for motivo in motivos %}
+            <div class="motivo-item">
             <label class="opcao-marcar">
                 <input type="checkbox" name="motivo" value="{{ motivo }}">
                 <span>{{ motivo }}</span>
             </label>
+            {% if motivo == 'ATUALIZAÇÃO CADASTRAL - CADÚNICO' or motivo == 'CADASTRO NOVO - CADÚNICO' %}
+            <button type="button" class="btn btn-secundario btn-sm" data-abrir-consulta="{{ motivo }}">Formulário</button>
+            {% endif %}
+            </div>
             {% empty %}
             <span class="texto-muted">Nenhum motivo cadastrado para esta unidade.</span>
             {% endfor %}
         </div>
     </fieldset>
+    {% include 'triagem/_formulario_consulta.html' %}
     <div class="campo">
         <label for="observacoes">Observações / Pendências</label>
         <textarea name="observacoes" id="observacoes" class="form-control" rows="3"></textarea>
@@ -81,4 +87,5 @@
 
 {% block scripts %}
 <script src="{% static_v 'cras/js/ficha.js' %}"></script>
+<script src="{% static_v 'cras/js/formulario-consulta.js' %}"></script>
 {% endblock %}

@@ -1,0 +1,110 @@
+{% load cras_extras %}
+<section id="consulta-cadunico" class="consulta-cadunico" hidden aria-labelledby="consulta-titulo">
+    <div class="consulta-cabecalho">
+        <span class="consulta-icone material-symbols-outlined" aria-hidden="true">description</span>
+        <div>
+            <span class="consulta-identificacao">CadÚnico</span>
+            <h2 id="consulta-titulo" tabindex="-1">Formulário de consulta</h2>
+            <p>Preencha os campos 1 a 3 durante o atendimento.</p>
+        </div>
+    </div>
+    <div class="consulta-aviso" role="note">
+        <span class="material-symbols-outlined" aria-hidden="true">info</span>
+        <p><strong>Imprima ou salve em PDF antes de concluir.</strong> Os dados desta ficha não são gravados no sistema. O campo 4 ficará em branco para o outro setor.</p>
+    </div>
+    <div id="consulta-conteudo">
+        <img class="consulta-titulo-impressao consulta-marca-institucional" src="{% static_v 'cras/img/consulta-cabecalho.png' %}" alt="Secretaria Municipal de Desenvolvimento Social e Prefeitura de Uberlândia">
+        <h1 class="consulta-titulo-impressao">FORMULÁRIO DE CONSULTA</h1>
+        <fieldset class="consulta-secao">
+            <legend>Campo 1: atendente ou assistente social</legend>
+            <div class="consulta-opcoes">
+                <label><input type="checkbox"> Bolsa Família</label>
+                <label><input type="checkbox"> CEMIG</label>
+                <label><input type="checkbox"> Oxigenoterapia</label>
+                <label><input type="checkbox"> Concurso Público</label>
+                <label><input type="checkbox"> ID Jovem</label>
+                <label><input type="checkbox"> INCRA</label>
+                <label><input type="checkbox"> Desconto INSS</label>
+                <label><input type="checkbox"> Habitação</label>
+                <label><input type="checkbox"> BPC/LOAS – Requerimento</label>
+                <label><input type="checkbox"> BPC/LOAS – Beneficiário</label>
+                <label><input type="checkbox"> Carteirinha Viagem</label>
+                <label><input type="checkbox"> Pé-de-meia</label>
+                <label>Outro: <input type="text" maxlength="200"></label>
+            </div>
+            <div class="consulta-grade">
+                <label>Data <input type="date" value="{{ hoje_consulta|date:'Y-m-d' }}"></label>
+                <label>Telefone <input type="tel" maxlength="30"></label>
+                <label class="consulta-larga">Nome do responsável familiar <input type="text" maxlength="200"></label>
+                <label>Data de nascimento <input type="date"></label>
+                <label>CPF <input type="text" maxlength="20"></label>
+                <label class="consulta-larga">Nome da mãe do responsável familiar <input type="text" maxlength="200"></label>
+                <label class="consulta-larga">Endereço <input type="text" maxlength="300"></label>
+            </div>
+            <h3>Se possuir acesso ao sistema</h3>
+            <div class="consulta-grade">
+                <label>Renda per capita atual (R$) <input type="text" inputmode="decimal" maxlength="30"></label>
+                <label>Situação cadastral <select><option value="">Selecione</option><option>Cadastro Novo</option><option>Recadastro</option></select></label>
+                <label class="consulta-larga">Observação <input type="text" maxlength="300"></label>
+                <label>Código familiar <input type="text" maxlength="50"></label>
+                <label>NIS <input type="text" maxlength="50"></label>
+                <label>Data da última atualização <input type="date"></label>
+                <label>Renda per capita da última atualização (R$) <input type="text" inputmode="decimal" maxlength="30"></label>
+            </div>
+        </fieldset>
+        <fieldset class="consulta-secao">
+            <legend>Campo 2: somente pelo analista do sistema</legend>
+            <h3>Em caso de cadastro manual</h3>
+            <div class="consulta-grade">
+                <label>Data da digitação <input type="date"></label>
+                <label>Renda per capita (R$) <input type="text" inputmode="decimal" maxlength="30"></label>
+            </div>
+            <h3>Bolsa Família — Consulta 01</h3>
+            <label>No SIBEC o benefício é do município <input type="text" maxlength="200"></label>
+            <p>Situação SIBEC</p>
+            <div class="consulta-situacao"><label><input type="checkbox"> Em pagamento</label><label>Valor (R$) <input type="text" inputmode="decimal" maxlength="30"></label><label>Data <input type="date"></label></div>
+            <div class="consulta-situacao"><label><input type="checkbox"> Liberado</label><label>Valor (R$) <input type="text" inputmode="decimal" maxlength="30"></label><label>Data <input type="date"></label></div>
+            <div class="consulta-situacao"><label><input type="checkbox"> Concedido</label><label>Valor (R$) <input type="text" inputmode="decimal" maxlength="30"></label><label>Data <input type="date"></label></div>
+            <label class="consulta-opcao"><input type="checkbox"> Não possui benefício</label>
+            <label class="consulta-opcao"><input type="checkbox"> Benef. V. Jovem</label>
+            <label class="consulta-opcao"><input type="checkbox"> Não acessível a este município</label>
+            <div class="consulta-situacao"><label><input type="checkbox"> Encerrado</label><label>Detalhes <input type="text" maxlength="300"></label><label>Data <input type="date"></label></div>
+            <div class="consulta-situacao"><label><input type="checkbox"> Bloqueado</label><label>Detalhes <input type="text" maxlength="300"></label><label>Data <input type="date"></label></div>
+            <div class="consulta-situacao"><label><input type="checkbox"> Cancelado</label><label>Detalhes <input type="text" maxlength="300"></label><label>Data <input type="date"></label></div>
+            <div class="consulta-situacao"><label><input type="checkbox"> Suspenso</label><label>Detalhes <input type="text" maxlength="300"></label><label>Data <input type="date"></label></div>
+            <div class="consulta-grade"><label>Assinatura do analista <input type="text" maxlength="200"></label><label>Data <input type="date"></label></div>
+            <p>Se houver necessidade de consultas extras, preencher no verso.</p>
+        </fieldset>
+        <fieldset class="consulta-secao">
+            <legend>Campo 3: somente em caso de visita domiciliar</legend>
+            <p>Visita</p><div class="consulta-opcoes">
+                <label><input type="checkbox"> Convocado</label>
+                <label><input type="checkbox"> Mudou-se / Não localizado</label>
+                <label><input type="checkbox"> Endereço inexistente</label>
+                <label><input type="checkbox"> Falecido</label>
+                <label><input type="checkbox"> Não recebe benefício / Cancelado</label>
+            </div><div class="consulta-grade">
+                <label>Mora sozinho <select><option value="">Selecione</option><option>Sim</option><option>Não</option></select></label>
+                <label>Quantos moram na residência <input type="text" inputmode="numeric" maxlength="3"></label>
+                <label>Quantas casas no terreno <select><option value="">Selecione</option><option>Uma</option><option>Mais de uma</option></select></label>
+                <label>Declarações fornecidas por <input type="text" maxlength="200"></label>
+            </div><p>Inconsistência</p><div class="consulta-opcoes">
+                <label><input type="checkbox"> Renda de trabalho</label><label><input type="checkbox"> Benef. previdenciário</label><label>Outro: <input type="text" maxlength="200"></label>
+            </div>
+            <label>Pessoa(s) inconsistente(s) <textarea rows="2" maxlength="500"></textarea></label>
+        </fieldset>
+        <section class="consulta-somente-impressao consulta-secao"><h2>Campo 4: observações</h2><p>RF</p><div class="consulta-linhas"><div></div><div></div><div></div><div></div><div></div></div></section>
+        <section class="consulta-somente-impressao consulta-verso"><h2>BOLSA FAMÍLIA — CONSULTAS EXTRAS</h2>
+            <div class="consulta-extra"><strong>CONSULTA 02</strong><p>No SIBEC o benefício é do município: __________________________________________</p><p>Situação SIBEC: ( ) Não possui benefício &nbsp; ( ) Benef. V. Jovem &nbsp; ( ) Não acessível a este município</p><p>( ) Em pagamento: Valor R$ ______________ Data: ____/____/________<br>( ) Liberado: Valor R$ ______________ Data: ____/____/________<br>( ) Concedido: Valor R$ ______________ Data: ____/____/________</p><p>( ) Encerrado: ______________________________________________ Data: ____/____/________<br>( ) Bloqueado: ______________________________________________ Data: ____/____/________<br>( ) Cancelado: ______________________________________________ Data: ____/____/________<br>( ) Suspenso: _______________________________________________ Data: ____/____/________</p><p>Assinatura do analista: __________________________________________ Data: ____/____/________</p></div>
+            <div class="consulta-extra"><strong>CONSULTA 03</strong><p>No SIBEC o benefício é do município: __________________________________________</p><p>Situação SIBEC: ( ) A mesma relatada na consulta 02 &nbsp; ( ) Houve alteração (descrever):</p><p>____________________________________________________________ Data: ____/____/________</p><p>Assinatura do analista: __________________________________________ Data: ____/____/________</p></div>
+            <div class="consulta-extra"><strong>CONSULTA 04</strong><p>No SIBEC o benefício é do município: __________________________________________</p><p>Situação SIBEC: ( ) A mesma relatada na consulta 03 &nbsp; ( ) Houve alteração (descrever):</p><p>____________________________________________________________ Data: ____/____/________</p><p>Assinatura do analista: __________________________________________ Data: ____/____/________</p></div>
+            <div class="consulta-extra"><strong>CONSULTA 05</strong><p>No SIBEC o benefício é do município: __________________________________________</p><p>Situação SIBEC: ( ) A mesma relatada na consulta 04 &nbsp; ( ) Houve alteração (descrever):</p><p>____________________________________________________________ Data: ____/____/________</p><p>Assinatura do analista: __________________________________________ Data: ____/____/________</p></div>
+            <div class="consulta-extra"><strong>CONSULTA 06</strong><p>No SIBEC o benefício é do município: __________________________________________</p><p>Situação SIBEC: ( ) A mesma relatada na consulta 05 &nbsp; ( ) Houve alteração (descrever):</p><p>____________________________________________________________ Data: ____/____/________</p><p>Assinatura do analista: __________________________________________ Data: ____/____/________</p></div>
+            <div class="consulta-extra"><strong>CONSULTA 07</strong><p>No SIBEC o benefício é do município: __________________________________________</p><p>Situação SIBEC: ( ) A mesma relatada na consulta 06 &nbsp; ( ) Houve alteração (descrever):</p><p>____________________________________________________________ Data: ____/____/________</p><p>Assinatura do analista: __________________________________________ Data: ____/____/________</p></div>
+            <div class="consulta-extra"><strong>CONSULTA 08</strong><p>No SIBEC o benefício é do município: __________________________________________</p><p>Situação SIBEC: ( ) A mesma relatada na consulta 07 &nbsp; ( ) Houve alteração (descrever):</p><p>____________________________________________________________ Data: ____/____/________</p><p>Assinatura do analista: __________________________________________ Data: ____/____/________</p></div>
+        </section>
+    </div>
+    <div class="consulta-acoes">
+        <button type="button" class="btn btn-primario" id="consulta-imprimir"><span class="material-symbols-outlined" aria-hidden="true">print</span> Imprimir / Salvar em PDF</button>
+    </div>
+</section>

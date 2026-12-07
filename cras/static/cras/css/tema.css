@@ -357,6 +357,8 @@ textarea.form-control { height: auto; min-height: 96px; padding: 10px 12px; }
 
 /* Motivos do atendimento: múltipla escolha */
 .opcoes-marcar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.motivo-item { display: flex; align-items: stretch; gap: 5px; min-width: 0; }
+.motivo-item .opcao-marcar { flex: 1; min-width: 0; }
 .campo .opcao-marcar, .opcao-marcar {
   display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 10px; cursor: pointer;
   border: 1px solid var(--border); border-radius: 8px; font-size: 12.5px; font-weight: 500; line-height: 1.3;
@@ -856,3 +858,123 @@ h1, h2, h3, h4, h5, h6 { font-weight: 600; }
 .tabela-chamada .acao-pilha { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .tabela-chamada .acao-pilha form { margin: 0; }
 .tabela-chamada .atendente-linha { font-size: 12px; color: var(--muted); }
+
+/* Ficha de consulta do CadÚnico. */
+.consulta-cadunico { margin: 24px 0; padding: 20px; border: 1px solid #cbd5e1; border-radius: 10px; }
+.consulta-cadunico[hidden] { display: none; }
+.consulta-cadunico h2 { font-size: 1.2rem; }
+.consulta-cadunico h3 { font-size: 1rem; margin: 18px 0 10px; }
+.consulta-aviso { color: #475569; }
+.consulta-secao { border: 1px solid #cbd5e1; border-radius: 6px; padding: 14px; margin: 16px 0; min-width: 0; }
+.consulta-secao legend { float: none; width: auto; padding: 0 5px; font-size: 1rem; font-weight: 600; }
+.consulta-grade { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 12px 0; }
+.consulta-grade label, .consulta-secao > label, .consulta-situacao label { display: block; }
+.consulta-larga { grid-column: 1 / -1; }
+.consulta-cadunico input:not([type="checkbox"]), .consulta-cadunico select, .consulta-cadunico textarea { display: block; width: 100%; min-width: 0; padding: 7px; border: 1px solid #94a3b8; border-radius: 4px; background: white; }
+.consulta-opcoes { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.consulta-opcoes label { display: inline-flex; align-items: center; gap: 5px; }
+.consulta-opcoes label input[type="text"] { width: 180px; }
+.consulta-situacao { display: grid; grid-template-columns: 1fr 2fr 1fr; align-items: end; gap: 10px; margin: 10px 0; }
+.consulta-opcao { margin: 8px 0; }
+.consulta-titulo-impressao, .consulta-somente-impressao, #consulta-impressao { display: none; }
+@media (max-width: 600px) { .consulta-grade, .consulta-situacao { grid-template-columns: 1fr; } .consulta-larga { grid-column: auto; } }
+
+/* Identidade da ficha na tela; a impressão usa a cópia #consulta-impressao. */
+@media screen {
+  .consulta-cadunico {
+    padding: 1.5rem; border: 1px solid var(--cor-borda); border-radius: .75rem;
+    background: var(--cor-fundo); color: var(--cor-texto);
+  }
+  .consulta-cadunico[hidden] { display: none; }
+  .consulta-cabecalho { display: flex; align-items: flex-start; gap: .875rem; margin-bottom: 1.25rem; }
+  .consulta-icone {
+    display: inline-flex; align-items: center; justify-content: center; flex: 0 0 2.75rem;
+    height: 2.75rem; border-radius: .625rem; background: var(--primary-soft); color: var(--cor-primaria);
+  }
+  .consulta-identificacao { display: block; color: var(--cor-primaria); font-size: .75rem; font-weight: 600; }
+  .consulta-cadunico .consulta-cabecalho h2 { margin: .125rem 0 .25rem; font-size: 1.25rem; line-height: 1.3; }
+  .consulta-cabecalho p { margin: 0; color: var(--muted); font-size: .875rem; }
+  .consulta-cadunico .consulta-aviso {
+    display: flex; align-items: flex-start; gap: .75rem; padding: 1rem;
+    border: 1px solid #e8d486; border-left: 4px solid var(--cor-atencao);
+    border-radius: .5rem; background: #fffae9; color: #4b3b0b; font-size: .875rem;
+  }
+  .consulta-aviso .material-symbols-outlined { flex: 0 0 auto; font-size: 1.25rem; }
+  .consulta-aviso p { margin: 0; }
+  .consulta-cadunico .consulta-secao {
+    margin: 1.5rem 0 0; padding: 1.25rem; border: 1px solid var(--cor-borda);
+    border-radius: .75rem; background: var(--surface); box-shadow: var(--shadow-1);
+  }
+  .consulta-cadunico .consulta-secao legend {
+    max-width: 100%; padding: .35rem .75rem; border-radius: .5rem;
+    background: var(--primary-soft); color: var(--cor-primaria-escura);
+    font-size: .875rem; font-weight: 600; line-height: 1.4;
+  }
+  .consulta-cadunico .consulta-secao h3 {
+    margin: 1.5rem 0 .75rem; color: var(--cor-primaria-escura); font-size: .9375rem;
+  }
+  .consulta-cadunico .consulta-secao > p { margin: 1rem 0 .625rem; color: var(--muted); font-size: .875rem; }
+  .consulta-cadunico .consulta-grade { gap: 1rem; margin: 1rem 0; }
+  .consulta-cadunico .consulta-grade label,
+  .consulta-cadunico .consulta-secao > label,
+  .consulta-cadunico .consulta-situacao label { min-width: 0; color: var(--cor-texto); font-size: .875rem; font-weight: 500; }
+  .consulta-cadunico input:not([type="checkbox"]),
+  .consulta-cadunico select, .consulta-cadunico textarea {
+    margin-top: .375rem; min-height: 2.75rem; padding: .625rem .75rem;
+    border: 1px solid #a8afc2; border-radius: .5rem; color: var(--cor-texto); background: var(--surface);
+    font: inherit; font-weight: 400;
+  }
+  .consulta-cadunico input:not([type="checkbox"]):focus,
+  .consulta-cadunico select:focus, .consulta-cadunico textarea:focus {
+    border-color: var(--cor-primaria); box-shadow: 0 0 0 3px rgba(43, 58, 140, .18);
+  }
+  .consulta-cadunico input[type="checkbox"] { flex: 0 0 auto; width: 1.125rem; height: 1.125rem; accent-color: var(--cor-primaria); }
+  .consulta-cadunico .consulta-opcoes { gap: .5rem; }
+  .consulta-cadunico .consulta-opcoes label:has(input[type="checkbox"]),
+  .consulta-cadunico .consulta-secao > label.consulta-opcao,
+  .consulta-cadunico .consulta-situacao label:has(input[type="checkbox"]) {
+    display: inline-flex; align-items: center; gap: .5rem; min-height: 2.75rem;
+    padding: .5rem .75rem; border: 1px solid var(--cor-borda); border-radius: .5rem;
+    background: var(--surface); color: var(--cor-texto); font-size: .875rem; font-weight: 400; cursor: pointer;
+  }
+  .consulta-cadunico .consulta-opcoes label:has(input:checked),
+  .consulta-cadunico .consulta-secao > label.consulta-opcao:has(input:checked),
+  .consulta-cadunico .consulta-situacao label:has(input:checked) {
+    border-color: var(--cor-primaria); background: var(--primary-soft); color: var(--cor-primaria-escura);
+  }
+  .consulta-cadunico .consulta-opcoes label:has(input[type="text"]) { flex-wrap: wrap; font-size: .875rem; }
+  .consulta-cadunico .consulta-opcoes label input[type="text"] { max-width: 100%; margin-top: 0; }
+  .consulta-cadunico .consulta-secao > label.consulta-opcao { display: flex; margin: .5rem 0; }
+  .consulta-cadunico .consulta-situacao { grid-template-columns: minmax(10rem, 1fr) minmax(0, 2fr) minmax(0, 1fr); gap: .75rem; margin: .75rem 0; }
+  .consulta-acoes { display: flex; justify-content: flex-end; margin-top: 1.5rem; }
+}
+@media screen and (max-width: 767px) {
+  .consulta-cadunico { padding: 1rem; }
+  .consulta-cadunico .consulta-secao { padding: 1rem; }
+  .consulta-cadunico .consulta-situacao { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .consulta-cadunico .consulta-situacao label:first-child { grid-column: 1 / -1; }
+}
+@media screen and (max-width: 575px) {
+  .consulta-cadunico .consulta-grade, .consulta-cadunico .consulta-situacao { grid-template-columns: minmax(0, 1fr); }
+  .consulta-cadunico .consulta-situacao label:first-child { grid-column: auto; }
+  .consulta-cadunico .consulta-opcoes label:has(input[type="text"]) { width: 100%; }
+  .consulta-acoes .btn { width: 100%; }
+}
+@media print {
+    body > *:not(#consulta-impressao) { display: none !important; }
+    #consulta-impressao { display: block; font: 10pt Arial, sans-serif; color: black; }
+    #consulta-impressao .consulta-titulo-impressao, #consulta-impressao .consulta-somente-impressao { display: block; }
+    #consulta-impressao .consulta-titulo-impressao { text-align: center; font-size: 15pt; }
+    #consulta-impressao .consulta-marca-institucional { max-width: 260px; height: auto; margin: 0 auto 8px; }
+    #consulta-impressao .consulta-secao { border: 1px solid #777; margin: 10px 0; padding: 8px; }
+    #consulta-impressao legend, #consulta-impressao h2, #consulta-impressao h3 { font-size: 10pt; font-weight: bold; }
+    #consulta-impressao .consulta-grade { gap: 5px 12px; margin: 5px 0; }
+    #consulta-impressao .consulta-opcoes { gap: 4px 10px; }
+    #consulta-impressao .consulta-situacao { margin: 4px 0; }
+    #consulta-impressao .consulta-valor { display: inline; white-space: pre-wrap; overflow-wrap: anywhere; }
+    #consulta-impressao .consulta-marca { font-size: 11pt; }
+    #consulta-impressao .consulta-linhas div { height: 25px; border-bottom: 1px solid #888; }
+    #consulta-impressao .consulta-verso { break-before: page; }
+    #consulta-impressao .consulta-extra { break-inside: avoid; border-bottom: 1px solid #aaa; padding: 6px 0; }
+    #consulta-impressao p { margin: 5px 0; }
+}

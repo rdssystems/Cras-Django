@@ -244,7 +244,7 @@ Todas as views usam `@login_required` e filtram pela unidade atual (`request.uni
 | `/triagem/filas/` | `triagem.filas` | `triagem/filas.html`, `_filas.html` | Duas listas em linhas (Administrativo e Psicossocial) já na ordem de chamada, com o botão *Atender*. Atualiza sozinha a cada 5 s |
 | `/triagem/filas/atualizar/` | `triagem.filas_atualizar` | `triagem/_filas.html` | JSON `{versao, html}` para a atualização automática da tela Filas |
 | `/triagem/atender/<pk>/` | `triagem.atender` | — (POST) | **Reserva** a pessoa ("Em atendimento") e abre a página do atendimento |
-| `/triagem/atendimento/<pk>/` | `triagem.atendimento` | `triagem/atendimento.html` | Página do atendimento: tipo, motivos e observações. Só de quem reservou e do administrador |
+| `/triagem/atendimento/<pk>/` | `triagem.atendimento` | `triagem/atendimento.html` | Página do atendimento: tipo, motivos e observações. Só de quem reservou e do administrador. Para cadastro novo ou atualização do CadÚnico, oferece formulário de consulta para impressão/PDF; os dados da ficha não são gravados no sistema. |
 | `/triagem/atendimento/<pk>/concluir/` | `triagem.concluir` | — (POST) | Marca como ATENDIDO e cria `RegistroAtendimento` |
 | `/triagem/atendimento/<pk>/devolver/` | `triagem.devolver` | — (POST) | Devolve à fila; Coordenador e administrador liberam o de outro |
 | `/triagem/atendimento/<pk>/cpf/` | `triagem.informar_cpf` | — (POST) | Informa o CPF de quem veio sem ele e vincula o atendido (só quem atende e o administrador) |

@@ -180,6 +180,15 @@ class AtenderTests(TestCase):
         for ausente in ('<option value="ORIENTAÇÃO"', '<option value="OUTRO"', 'value="SEGUNDA VIA RG"', 'name="motivo" value="PSICOSSOCIAL"'):
             self.assertNotContains(resp, ausente)
 
+    def test_consulta_cadunico_disponivel_nos_dois_motivos(self):
+        self.reservar(self.tec)
+        resp = self.client.get(self.pagina)
+        for motivo in ('ATUALIZAÇÃO CADASTRAL - CADÚNICO', 'CADASTRO NOVO - CADÚNICO'):
+            self.assertContains(resp, f'data-abrir-consulta="{motivo}"')
+        for texto in ('Campo 1:', 'Campo 2:', 'Campo 3:', 'Campo 4: observações',
+                      'CONSULTA 08', 'Imprimir / Salvar em PDF', 'não são gravados no sistema'):
+            self.assertContains(resp, texto)
+
     def test_pagina_de_pessoa_da_fila_psicossocial_vem_com_o_tipo_psicossocial(self):
         psico = Atendimento.objects.create(unidade=unidade_de_teste(), nome='João', status=S.AGUARDANDO_PSICO)
         self.client.force_login(self.psi)
