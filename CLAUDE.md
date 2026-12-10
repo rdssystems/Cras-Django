@@ -297,7 +297,7 @@ Pontos do modelo de dados:
   - **Restaurar:** parar o `cras-app`, copiar a cópia escolhida sobre `dados/db.sqlite3` (apagando `db.sqlite3-wal` e `-shm`) e subir de novo. As cópias manuais `backup-antes-*.sqlite3` em `dados/` não entram no rodízio.
   - **Fora da VPS ainda não existe:** a ideia é o Cloudflare R2 com cifragem `age` (pendência 0); sem isso, uma falha do disco perde banco e cópias juntos.
 - **Atualizar:** `cd /DATA/AppData/Cras-django && git pull && sudo docker compose -f compose.prod.yaml up -d --build`.
-- **Versão no ar (10/12/2026):** commit `0658afa` (formulário de consulta do CadÚnico, do Isaque), em cima do `57d97a3`, de 04/12/2026: atendidos por CPF (`pessoas/0001` e `0002`, 785 atendidos criados no CRAS Morumbi), exclusão de atendimento pelo administrador, limite de tentativas de senha e cópia automática diária (cópia manual antes: `dados/backup-antes-etapa-3-20261204.sqlite3`). Antes, commit `359e7ca`, com o atendimento em página própria e a reserva "Em atendimento", os tipos e motivos por unidade e o cargo Coordenador (migrações `atendimentos/0008` e `0009`, `triagem/0007` e `usuarios/0004`). Antes dela: TAP calculado, filas/Controle/Painel que se atualizam sozinhos e a lista de Atendimentos paginada (02/12/2026) e a multiunidade (01/12/2026, commit `9cd365f`). Cópias manuais do banco ficam em `dados/` (`backup-antes-*.sqlite3`; a mais recente é `backup-antes-etapas-1-2-20261204.sqlite3`); o histórico administrativo também foi retirado delas.
+- **Versão no ar (10/12/2026):** commit `86a29d8` (formulários integrados ao atendimento e CPF na triagem, do Isaque; migrações `atendimentos/0011`, `certidoes/0007`, `dmae/0005`, `dsf/0009`, `propao/0005`), antes o `0658afa` (formulário de consulta do CadÚnico), em cima do `57d97a3`, de 04/12/2026: atendidos por CPF (`pessoas/0001` e `0002`, 785 atendidos criados no CRAS Morumbi), exclusão de atendimento pelo administrador, limite de tentativas de senha e cópia automática diária (cópia manual antes: `dados/backup-antes-etapa-3-20261204.sqlite3`). Antes, commit `359e7ca`, com o atendimento em página própria e a reserva "Em atendimento", os tipos e motivos por unidade e o cargo Coordenador (migrações `atendimentos/0008` e `0009`, `triagem/0007` e `usuarios/0004`). Antes dela: TAP calculado, filas/Controle/Painel que se atualizam sozinhos e a lista de Atendimentos paginada (02/12/2026) e a multiunidade (01/12/2026, commit `9cd365f`). Cópias manuais do banco ficam em `dados/` (`backup-antes-*.sqlite3`; a mais recente é `backup-antes-etapas-1-2-20261204.sqlite3`); o histórico administrativo também foi retirado delas.
 - **Logs:** `sudo docker logs -f cras-app`.
 - **Verificar de fora sem SSH:** `nslookup servidor-test.taile3dafe.ts.net 1.1.1.1` e `curl --resolve servidor-test.taile3dafe.ts.net:10000:<IP público do relay> https://servidor-test.taile3dafe.ts.net:10000/login/`.
 
@@ -335,7 +335,7 @@ Pontos do modelo de dados:
 
 ## 9. Testes
 
-`.venv/Scripts/python manage.py test` → **265 testes, 264 passando** (04/12/2026).
+`.venv/Scripts/python manage.py test` → **274 testes, 273 passando** (10/12/2026).
 
 A falha é `test_sao_duas_filas_administrativa_e_psicossocial`: o commit `c1c2cae` (24/11) tirou do Painel os cards das duas filas, e o teste ainda os procura. Falta o usuário decidir entre ajustar o teste e devolver as filas ao Painel (seção 12).
 
