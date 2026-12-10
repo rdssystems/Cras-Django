@@ -1,6 +1,6 @@
 # Plano de implementação: atendimento em tela própria, histórico do atendido e visitas
 
-> **Situação (04/12/2026): decisões respondidas; etapas 1, 2 e 3 prontas e publicadas na VPS. As etapas 4 a 7 estão por fazer.**
+> **Situação (10/12/2026): etapas 1, 2 e 3 publicadas na VPS; etapa 5 implementada no localhost. Etapas 4, 6 e 7 estão por fazer.**
 
 ## 1. Ordem de execução
 
@@ -88,14 +88,15 @@ Por que essa ordem:
 - **Ficha do atendido** (`/atendidos/<pk>/`): todos os serviços já prestados, do mais recente para o mais antigo: atendimentos (data, tipo, motivos, responsável), DSF, certidões, Isenção DMAE, PRÓ-PÃO e, depois, visitas e entrevistas. Cada linha leva ao registro.
 - **Limites:** certidões e DSF antigos sem CPF não aparecem (seção 2). Cada etapa seguinte acrescenta o seu tipo de registro à lista.
 
-### Etapa 5: Atalhos dos formulários
+### Etapa 5: Atalhos dos formulários (feita no localhost em 10/12/2026)
 
 - **Botões** na página do atendimento: DSF, Certidão, Isenção DMAE e PRÓ-PÃO. O botão do DSF só aparece para quem pode preencher a ficha (Assistente Social, Psicólogo(a), Coordenador e administrador).
-- **Janela com a ficha real:** a janela carrega a própria tela da ficha (a mesma validação e as mesmas tabelas), sem o menu, e já com os dados do atendido. Ao salvar, a janela fecha e a página mostra "Formulários deste atendimento".
+- **Janela com a ficha real:** a janela carrega a própria tela da ficha (a mesma validação e as mesmas tabelas), sem o menu, e já com os dados do atendido. Ao salvar, a janela fecha e a página indica automaticamente o preenchimento.
 - **Preenchimento:** nome e CPF no DSF, na Isenção DMAE e no PRÓ-PÃO. Na Certidão, só o campo *Quem solicitou* (decisão 5). Os dados vêm do atendimento no servidor: **nome e CPF não vão no endereço da página**.
 - **Vínculo:** cada ficha guarda o atendimento de origem (`atendimento`, opcional).
-- **Detalhe técnico:** o sistema hoje proíbe exibir as próprias páginas dentro de uma janela. Será liberado só para o próprio endereço (`SAMEORIGIN`).
+- **Detalhe técnico:** a rota dos formulários aceita exibição em janela só pelo próprio endereço (`SAMEORIGIN`).
 - **No celular:** a janela ocupa a tela toda.
+- **Confirmação:** as quatro fichas salvas são identificadas pelo vínculo ao atendimento. As duas fichas CadÚnico têm o botão Concluir preenchimento; seus dados não são gravados e a impressão/PDF continua separada. As indicações são registradas ao concluir o atendimento.
 
 ### Etapa 6: Cargo Coordenador e Visita Domiciliar
 
@@ -134,7 +135,7 @@ As demais regras continuam as de hoje. A matriz fecha a pendência de permissõe
 | # | Pergunta | Resposta |
 |---|---|---|
 | 1 | Voltar o cargo **Coordenador**? | **Sim**, com acesso a tudo, **só na unidade dele**. As permissões de cada cargo serão trazidas depois |
-| 2 | **CPF obrigatório** na triagem? | **Sim**, com a opção "Pessoa sem CPF" (etapa 3) |
+| 2 | **CPF obrigatório** na triagem? | **Sim**, sem exceção desde 10/12/2026; a opção "Pessoa sem CPF" foi removida a pedido. |
 | 3 | **Atendimento esquecido**: como liberar? | Sem limite automático; aparece "há X min"; Coordenador e administrador liberam |
 | 4 | **Motivos**: uma lista ou uma por unidade? | **Uma por unidade** ("mesmo padrão de hoje, cada unidade com a sua lista"; a recomendação era lista única) |
 | 5 | **Certidão**: o que preencher com o atendido? | Só *Quem solicitou* |

@@ -1,30 +1,22 @@
-﻿(function () {
+(function () {
     'use strict';
     var secao = document.getElementById('consulta-cadunico');
     if (!secao) return;
-    var nomes = ['ATUALIZAÇÃO CADASTRAL - CADÚNICO', 'CADASTRO NOVO - CADÚNICO'];
-    var motivos = Array.from(document.querySelectorAll('input[name="motivo"]')).filter(function (item) {
-        return nomes.indexOf(item.value) !== -1;
-    });
-    function atualizar() {
-        secao.hidden = !motivos.some(function (item) { return item.checked; });
+    var visita = document.getElementById('consulta-visita');
+    var campoVisita = document.getElementById('consulta-campo-3');
+    function atualizarVisita() {
+        campoVisita.hidden = !visita.checked;
     }
-    motivos.forEach(function (item) { item.addEventListener('change', atualizar); });
-    document.querySelectorAll('[data-abrir-consulta]').forEach(function (botao) {
-        botao.addEventListener('click', function () {
-            var motivo = motivos.find(function (item) { return item.value === botao.dataset.abrirConsulta; });
-            if (motivo) motivo.checked = true;
-            atualizar();
-            secao.scrollIntoView({behavior: 'smooth', block: 'start'});
-            document.getElementById('consulta-titulo').focus();
-        });
+    visita.addEventListener('change', atualizarVisita);
+    atualizarVisita();
+    secao.addEventListener('input', function () {
+        window.parent.postMessage({tipo: 'consulta-alterada'}, window.location.origin);
     });
-    atualizar();
-    secao.closest('form').addEventListener('submit', function (evento) {
-        if (!secao.hidden && !(evento.submitter && evento.submitter.hasAttribute('formaction')) &&
-            !window.confirm('Os dados do formulário de consulta não serão gravados. Você já imprimiu ou salvou em PDF?')) {
-            evento.preventDefault();
-        }
+    secao.addEventListener('change', function () {
+        window.parent.postMessage({tipo: 'consulta-alterada'}, window.location.origin);
+    });
+    document.getElementById('consulta-concluir').addEventListener('click', function () {
+        window.parent.postMessage({tipo: 'consulta-concluida'}, window.location.origin);
     });
     document.getElementById('consulta-imprimir').addEventListener('click', function () {
         var original = document.getElementById('consulta-conteudo');
@@ -48,6 +40,7 @@
             }
             campo.replaceWith(texto);
         });
+        copia.querySelector('.consulta-visita').remove();
         document.body.appendChild(copia);
         try { window.print(); } finally { copia.remove(); }
     });

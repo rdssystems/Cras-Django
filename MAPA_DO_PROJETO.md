@@ -244,10 +244,11 @@ Todas as views usam `@login_required` e filtram pela unidade atual (`request.uni
 | `/triagem/filas/` | `triagem.filas` | `triagem/filas.html`, `_filas.html` | Duas listas em linhas (Administrativo e Psicossocial) já na ordem de chamada, com o botão *Atender*. Atualiza sozinha a cada 5 s |
 | `/triagem/filas/atualizar/` | `triagem.filas_atualizar` | `triagem/_filas.html` | JSON `{versao, html}` para a atualização automática da tela Filas |
 | `/triagem/atender/<pk>/` | `triagem.atender` | — (POST) | **Reserva** a pessoa ("Em atendimento") e abre a página do atendimento |
-| `/triagem/atendimento/<pk>/` | `triagem.atendimento` | `triagem/atendimento.html` | Página do atendimento: tipo, motivos e observações. Só de quem reservou e do administrador. Para cadastro novo ou atualização do CadÚnico, oferece formulário de consulta para impressão/PDF; os dados da ficha não são gravados no sistema. |
+| `/triagem/atendimento/<pk>/` | `triagem.atendimento` | `triagem/atendimento.html` | Página do atendimento: tipo, motivos, observações e botões para as seis fichas. Fichas salvas são indicadas automaticamente; no CadÚnico a indicação vem de Concluir preenchimento. As indicações são guardadas em `RegistroAtendimento.formularios_preenchidos` ao concluir o atendimento. |
+| `/triagem/atendimento/<pk>/formulario/<tipo>/` | `triagem.formulario_atendimento` | formulários de cada app e `triagem/consulta_modal.html` | Modal para quem reservou ou administrador; DSF respeita sua permissão. DSF, certidões, DMAE e PRÓ-PÃO são salvos com `atendimento_origem`. CadÚnico é somente para impressão/PDF, sem salvar os campos; o campo 3 só aparece se marcada a opção de visita domiciliar. |
 | `/triagem/atendimento/<pk>/concluir/` | `triagem.concluir` | — (POST) | Marca como ATENDIDO e cria `RegistroAtendimento` |
 | `/triagem/atendimento/<pk>/devolver/` | `triagem.devolver` | — (POST) | Devolve à fila; Coordenador e administrador liberam o de outro |
-| `/triagem/atendimento/<pk>/cpf/` | `triagem.informar_cpf` | — (POST) | Informa o CPF de quem veio sem ele e vincula o atendido (só quem atende e o administrador) |
+| `/triagem/pendente/<pk>/cpf/` | `triagem.completar_cpf` | `triagem/completar_cpf.html` | Completa triagem antiga sem CPF válido antes do atendimento; respeita unidade, fila e reserva. |
 | `/atendidos/buscar/?cpf=` | `pessoas.buscar` | — (JSON) | Nome de quem já foi atendido na unidade com esse CPF |
 | `/atendimentos/<pk>/excluir/` | `atendimentos.excluir` | — (POST) | Exclui o registro de atendimento (só administrador); o `/admin/` guarda quem apagou |
 | `/atendimentos/motivos/` e `<pk>/remover/` | `atendimentos.motivos`, `motivo_remover` | `atendimentos/motivos.html` | Motivos da unidade em uso: criar e remover (só administrador do sistema) |
@@ -311,7 +312,7 @@ Detalhes da implementação:
   Dentro de cada grupo vale a ordem de chegada (senha). Regra definida pelo usuário em 17/11/2026.
 - **Painel:** mostra as mesmas duas filas (`listas_de_chamada()`), com os 5 próximos a chamar em cada uma. Até 23/11/2026 havia um card por status; `filas_do_dia()` foi removida.
 - **DSF:** *Benefício solicitado* é uma lista de seleção (`Dsf.Beneficio`): Cesta Básica, Fralda ou Absorvente. A ficha nasce pendente; parecer (deferimento) e PDF ainda não existem. Detalhes na seção 4.6 do CLAUDE.md.
-- **Atendimento:** `atender` reserva com `UPDATE ... WHERE status = <lido> AND atendente IS NULL`, e `concluir` grava com `UPDATE ... WHERE status = <lido> AND atendente = <quem reservou>` dentro de `transaction.atomic`. Quem perdeu a corrida ou a reserva não grava nada. Detalhes na seção 4.3 do CLAUDE.md.
+- **Atendimento:** `atender` reserva com `UPDATE ... WHERE status = <lido> AND atendente IS NULL`, e `concluir` grava com `UPDATE ... WHERE status = <lido> AND atendente = <quem reservou>` dentro de `transaction.atomic`. Quem perdeu a corrida ou a reserva não grava nada. CPF válido é obrigatório na triagem e vincula o atendido automaticamente. Registros antigos sem CPF são completados pela fila antes de atender. Detalhes na seção 4.3 do CLAUDE.md.
 - **Número da senha:** a constraint `triagem_numero_unico_por_dia` garante que o número não se repete no dia. Em caso de colisão, o `save()` tenta o próximo número livre (até 5 vezes).
 
 ### 6.3 Quem pode atender (`pode_atender`)

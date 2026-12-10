@@ -178,7 +178,7 @@ class MotivosDoAtendimentoTests(TestCase):
     def test_a_pagina_do_atendimento_usa_a_lista_da_unidade_do_servidor(self):
         MotivoDoAtendimento.objects.create(unidade=self.beta, nome='SÓ DA BETA')
         MotivoDoAtendimento.objects.get(unidade=self.alfa, nome='DMAE').delete()
-        pessoa = Atendimento.objects.create(unidade=self.alfa, nome='Maria')
+        pessoa = Atendimento.objects.create(unidade=self.alfa, nome='Maria', cpf='52998224725')
         self.client.force_login(self.servidor)
         self.client.post(reverse('triagem:atender', args=[pessoa.pk]))
         resp = self.client.get(reverse('triagem:atendimento', args=[pessoa.pk]))

@@ -20,7 +20,10 @@ def lista(request):
 
 @login_required
 def criar(request):
-    return _ficha(request, RequerimentoProPao(), 'Novo Requerimento PRÓ-PÃO', {'data': timezone.localdate()})
+    inicial = {'data': timezone.localdate()}
+    if getattr(request, 'atendimento_modal', None):
+        inicial.update(nome=request.atendimento_modal.nome, cpf=request.atendimento_modal.cpf)
+    return _ficha(request, RequerimentoProPao(), 'Novo Requerimento PRÓ-PÃO', inicial)
 
 
 @login_required

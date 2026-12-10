@@ -57,6 +57,7 @@ class RegistroAtendimento(ModeloDaUnidade):
         'triagem.Atendimento', verbose_name='Atendimento origem (triagem)',
         on_delete=models.SET_NULL, null=True, blank=True, related_name='registros'
     )
+    formularios_preenchidos = models.JSONField('Formul?rios confirmados', default=list, blank=True)
     criado_em = models.DateTimeField('Criado em', auto_now_add=True)
 
     class Meta:

@@ -10,6 +10,7 @@ from django.db import IntegrityError, connection, transaction
 from django.db.migrations.executor import MigrationExecutor
 from django.test import TestCase, TransactionTestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from atendimentos.models import RegistroAtendimento
 from dsf.models import Dsf
@@ -133,12 +134,12 @@ class TriagemComCpfTests(TestCase):
     def registrar(self, **dados):
         return self.client.post(self.url, {'nome': 'Ana Exemplo', 'tipo_fila': 'ADMINISTRATIVO', **dados}, follow=True)
 
-    def test_cpf_e_obrigatorio_a_menos_que_a_pessoa_nao_tenha(self):
+    def test_cpf_e_obrigatorio_inclusive_se_enviada_a_opcao_antiga(self):
         resp = self.registrar()
-        self.assertContains(resp, 'Informe o CPF ou marque')  # as aspas da mensagem saem escapadas no HTML
+        self.assertContains(resp, 'Informe o CPF.')
         self.assertFalse(Atendimento.objects.exists())
         self.registrar(sem_cpf='on')
-        self.assertEqual(Atendimento.objects.get().cpf, '')
+        self.assertFalse(Atendimento.objects.exists())
 
     def test_vale_tambem_para_quem_e_resolvido_na_triagem(self):
         self.registrar(resolvido_na_triagem='on')
@@ -165,12 +166,12 @@ class TriagemComCpfTests(TestCase):
 
     def test_sem_cpf_nao_cria_atendido(self):
         self.registrar(sem_cpf='on')
-        self.assertIsNone(Atendimento.objects.get().pessoa)
+        self.assertFalse(Atendimento.objects.exists())
         self.assertFalse(Pessoa.objects.exists())
 
     def test_tela_traz_a_caixa_e_a_busca_do_nome(self):
         resp = self.client.get(self.url)
-        self.assertContains(resp, 'Pessoa sem CPF')
+        self.assertNotContains(resp, 'Pessoa sem CPF')
         self.assertContains(resp, reverse('pessoas:buscar'))
 
     def test_atendimento_concluido_leva_o_atendido_para_o_registro(self):
@@ -188,47 +189,81 @@ class InformarCpfNoAtendimentoTests(TestCase):
         self.psi = servidor('psi', self.unidade, 'PSICOLOGO')
         self.pessoa = Atendimento.objects.create(unidade=self.unidade, nome='Maria')
         self.client.force_login(self.tec)
-        self.client.post(reverse('triagem:atender', args=[self.pessoa.pk]))
-        self.url = reverse('triagem:informar_cpf', args=[self.pessoa.pk])
+        Atendimento.objects.filter(pk=self.pessoa.pk).update(atendente=self.tec, iniciado_em=timezone.now())
+        self.url = reverse('triagem:completar_cpf', args=[self.pessoa.pk])
         self.pagina = reverse('triagem:atendimento', args=[self.pessoa.pk])
 
-    def test_pagina_oferece_o_cpf_so_a_quem_ainda_nao_tem_atendido(self):
-        self.assertContains(self.client.get(self.pagina), 'Vincular ao histórico')
-        self.client.post(self.url, {'cpf': CPF})
-        self.assertNotContains(self.client.get(self.pagina), 'Vincular ao histórico')
+    def test_sem_cpf_nao_abre_atendimento_nem_conclui(self):
+        self.assertRedirects(self.client.get(self.pagina), self.url)
+        self.assertRedirects(self.client.post(reverse('triagem:concluir', args=[self.pessoa.pk]), {}), self.url)
+        self.assertFalse(RegistroAtendimento.objects.exists())
+        formulario = reverse('triagem:formulario_atendimento', args=[self.pessoa.pk, 'dmae'])
+        self.assertEqual(self.client.get(formulario).status_code, 403)
 
-    def test_informar_o_cpf_vincula_e_grava_so_os_numeros(self):
-        resp = self.client.post(self.url, {'cpf': '529.982.247-25'}, follow=True)
+    def test_reserva_vincula_automaticamente_registro_antigo_com_cpf(self):
+        existente = Pessoa.objects.create(unidade=self.unidade, cpf=CPF, nome='Maria cadastrada')
+        antigo = Atendimento.objects.create(unidade=self.unidade, nome='Maria', cpf=CPF)
+        self.client.post(reverse('triagem:atender', args=[antigo.pk]))
+        antigo.refresh_from_db()
+        self.assertEqual(antigo.pessoa, existente)
+        self.assertNotContains(self.client.get(reverse('triagem:atendimento', args=[antigo.pk])), 'Salvar CPF')
+
+    def test_atendimento_ja_reservado_com_cpf_e_vinculado_ao_concluir(self):
+        Atendimento.objects.filter(pk=self.pessoa.pk).update(cpf=CPF, pessoa=None)
+        self.assertNotContains(self.client.get(self.pagina), 'Salvar CPF')
+        self.client.post(reverse('triagem:concluir', args=[self.pessoa.pk]), {})
+        self.pessoa.refresh_from_db()
+        registro = RegistroAtendimento.objects.get(atendimento_origem=self.pessoa)
+        self.assertEqual(self.pessoa.pessoa.cpf, CPF)
+        self.assertEqual(registro.pessoa, self.pessoa.pessoa)
+
+    def test_sem_cpf_nao_conclui_nem_associa_outra_pessoa_pelo_nome(self):
+        Pessoa.objects.create(unidade=self.unidade, cpf=CPF, nome='Maria')
+        self.client.post(reverse('triagem:concluir', args=[self.pessoa.pk]), {})
+        self.pessoa.refresh_from_db()
+        self.assertIsNone(self.pessoa.pessoa_id)
+        self.assertFalse(RegistroAtendimento.objects.exists())
+
+    def test_informar_o_cpf_na_triagem_vincula_e_permite_continuar(self):
+        resp = self.client.post(self.url, {'cpf': CPF}, follow=True)
         self.assertRedirects(resp, self.pagina)
-        self.assertContains(resp, 'CPF informado')
+        self.assertContains(resp, 'CPF registrado na triagem')
+        self.assertNotContains(resp, 'Salvar CPF')
         self.pessoa.refresh_from_db()
         self.assertEqual((self.pessoa.cpf, self.pessoa.pessoa.cpf, self.pessoa.pessoa.nome), (CPF, CPF, 'Maria'))
 
     def test_cpf_ja_cadastrado_reaproveita_a_pessoa_e_avisa_o_nome(self):
         existente = Pessoa.objects.create(unidade=self.unidade, cpf=CPF, nome='MARIA DAS DORES')
-        resp = self.client.post(self.url, {'cpf': CPF}, follow=True)
-        self.assertContains(resp, 'cadastrado(a) como MARIA DAS DORES')
+        self.client.post(self.url, {'cpf': CPF})
         self.pessoa.refresh_from_db()
         self.assertEqual(self.pessoa.pessoa, existente)
         self.assertEqual(Pessoa.objects.count(), 1)
 
     def test_cpf_invalido_ou_vazio_nao_vincula(self):
-        resp = self.client.post(self.url, {'cpf': '52998224724'}, follow=True)
+        resp = self.client.post(self.url, {'cpf': '52998224724'})
         self.assertContains(resp, 'Informe um CPF válido.')
-        resp = self.client.post(self.url, {'cpf': ''}, follow=True)
+        resp = self.client.post(self.url, {'cpf': ''})
         self.assertContains(resp, 'Informe o CPF.')
         self.pessoa.refresh_from_db()
         self.assertIsNone(self.pessoa.pessoa)
 
     def test_so_quem_esta_atendendo_informa(self):
         self.client.force_login(self.psi)
-        resp = self.client.post(self.url, {'cpf': CPF}, follow=True)
-        self.assertContains(resp, 'Só quem está atendendo pode informar o CPF.')
+        resp = self.client.post(self.url, {'cpf': CPF})
+        self.assertEqual(resp.status_code, 403)
         self.pessoa.refresh_from_db()
         self.assertIsNone(self.pessoa.pessoa)
 
-    def test_so_aceita_post(self):
-        self.assertRedirects(self.client.get(self.url), reverse('triagem:filas'))
+    def test_triagem_pendente_na_fila_exige_cpf_antes_de_reservar(self):
+        pendente = Atendimento.objects.create(unidade=self.unidade, nome='Outra pessoa')
+        url = reverse('triagem:completar_cpf', args=[pendente.pk])
+        self.assertRedirects(self.client.post(reverse('triagem:atender', args=[pendente.pk])), url)
+        pendente.refresh_from_db()
+        self.assertIsNone(pendente.atendente)
+        self.assertContains(self.client.get(reverse('triagem:filas')), f'href="{url}"')
+        self.assertRedirects(self.client.post(url, {'cpf': CPF}), reverse('triagem:filas'))
+        self.assertRedirects(self.client.post(reverse('triagem:atender', args=[pendente.pk])),
+                             reverse('triagem:atendimento', args=[pendente.pk]))
 
 
 class FichaVinculaOAtendidoTests(TestCase):

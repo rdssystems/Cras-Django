@@ -31,7 +31,11 @@
                     </td>
                     <td>{{ item.hora_entrada|time:'H:i'|default:'—' }}</td>
                     <td class="acao">
-                        {% if item.em_atendimento %}
+                        {% if item.pode_informar_cpf %}
+                        <a class="btn btn-secundario btn-sm" href="{% url 'triagem:completar_cpf' item.id %}">
+                            <span class="material-symbols-outlined" aria-hidden="true">badge</span> Informar CPF
+                        </a>
+                        {% elif item.em_atendimento %}
                             {% if item.minha %}
                             <a class="btn btn-verde btn-sm" id="atender-{{ item.id }}" href="{% url 'triagem:atendimento' item.id %}">
                                 <span class="material-symbols-outlined">play_arrow</span> Continuar

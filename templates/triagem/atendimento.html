@@ -26,21 +26,9 @@
         {% endif %}
         <span class="chip"><span class="material-symbols-outlined">schedule</span> Atendendo desde {{ atendimento.iniciado_em|time:'H:i' }}{% if atendimento.atendente_id != request.user.pk %} ({{ atendimento.atendente }}){% endif %}</span>
     </div>
-    {% if not atendimento.pessoa_id %}
-    <form method="post" action="{% url 'triagem:informar_cpf' atendimento.pk %}" class="filtros" style="margin:16px 0 0">
-        {% csrf_token %}
-        <div class="campo">
-            <label for="cpf-atendido">CPF do atendido</label>
-            <input id="cpf-atendido" name="cpf" class="form-control" inputmode="numeric" maxlength="14" data-cpf placeholder="Somente números" autocomplete="off">
-        </div>
-        <button class="btn btn-secundario" type="submit">
-            <span class="material-symbols-outlined">link</span> Vincular ao histórico
-        </button>
-    </form>
-    {% endif %}
 </section>
 
-<form method="post" action="{% url 'triagem:concluir' atendimento.pk %}" class="card card-pad">
+<form method="post" action="{% url 'triagem:concluir' atendimento.pk %}" class="card card-pad" data-atendimento="{{ atendimento.pk }}" data-usuario="{{ request.user.pk }}">
     {% csrf_token %}
     <div class="campo">
         <label for="tipo-atendimento">Tipo de atendimento <span class="obrigatorio">*</span></label>
@@ -50,7 +38,8 @@
             {% endfor %}
         </select>
     </div>
-    <fieldset class="campo campo-grupo">
+    <div class="atendimento-grupos">
+    <fieldset class="campo campo-grupo atendimento-motivos">
         <legend>Motivos do atendimento</legend>
         <div class="opcoes-marcar">
             {% for motivo in motivos %}
@@ -59,16 +48,27 @@
                 <input type="checkbox" name="motivo" value="{{ motivo }}">
                 <span>{{ motivo }}</span>
             </label>
-            {% if motivo == 'ATUALIZAÇÃO CADASTRAL - CADÚNICO' or motivo == 'CADASTRO NOVO - CADÚNICO' %}
-            <button type="button" class="btn btn-secundario btn-sm" data-abrir-consulta="{{ motivo }}">Formulário</button>
-            {% endif %}
             </div>
             {% empty %}
             <span class="texto-muted">Nenhum motivo cadastrado para esta unidade.</span>
             {% endfor %}
         </div>
     </fieldset>
-    {% include 'triagem/_formulario_consulta.html' %}
+    <div class="atendimento-formularios">
+    <fieldset class="campo campo-grupo">
+        <legend>Formulários do atendimento</legend>
+        <div class="formularios-lista">
+            {% for chave, rotulo, preenchido in formularios %}
+            <div class="formulario-item{% if preenchido %} formulario-concluido{% endif %}" data-item-formulario="{{ chave }}">
+                <button type="button" class="btn formulario-botao formulario-cor-{{ forloop.counter|divisibleby:2|yesno:'b,a' }}" data-formulario="{{ chave }}" data-rotulo="{{ rotulo }}" data-url="{% url 'triagem:formulario_atendimento' atendimento.pk chave %}" aria-describedby="estado-formulario-{{ chave }}"><span class="material-symbols-outlined" aria-hidden="true">description</span><span>{{ rotulo }}</span></button>
+                <input type="hidden" name="formularios_preenchidos" value="{{ chave }}"{% if not preenchido %} disabled{% endif %}>
+                <span id="estado-formulario-{{ chave }}" class="formulario-estado" role="status">{% if preenchido %}Preenchido{% endif %}</span>
+            </div>
+            {% endfor %}
+        </div>
+    </fieldset>
+    </div>
+    </div>
     <div class="campo">
         <label for="observacoes">Observações / Pendências</label>
         <textarea name="observacoes" id="observacoes" class="form-control" rows="3"></textarea>
@@ -83,9 +83,16 @@
         </button>
     </div>
 </form>
+<dialog id="modal-formulario" class="modal-formulario" aria-labelledby="modal-formulario-titulo">
+    <div class="modal-formulario-cabecalho">
+        <h2 id="modal-formulario-titulo">Formulário</h2>
+        <button type="button" class="btn btn-secundario" id="fechar-formulario">Fechar</button>
+    </div>
+    <div id="formularios-quadros" class="formularios-quadros"></div>
+</dialog>
 {% endblock %}
 
 {% block scripts %}
 <script src="{% static_v 'cras/js/ficha.js' %}"></script>
-<script src="{% static_v 'cras/js/formulario-consulta.js' %}"></script>
+<script src="{% static_v 'cras/js/formularios-atendimento.js' %}" defer></script>
 {% endblock %}

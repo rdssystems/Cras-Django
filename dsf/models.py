@@ -128,6 +128,11 @@ class Dsf(ModeloDaUnidade):
         editable=False,
     )
 
+    atendimento_origem = models.ForeignKey(
+        'triagem.Atendimento', on_delete=models.SET_NULL, null=True, blank=True,
+        editable=False, related_name='dsf_fichas', verbose_name='Atendimento de origem',
+    )
+
     class Meta:
         ordering = ['-data', '-id']
         verbose_name = 'DSF'

@@ -62,7 +62,7 @@
                             {{ r.responsavel_nome|default:'—' }}
                         </span>
                     </td>
-                    <td>{{ r.observacoes|default:'—' }}</td>
+                    <td>{{ r.observacoes|default:'—' }}{% if r.formularios_preenchidos %}<br><small>Formulários confirmados: {{ r.formularios_preenchidos|join:', ' }}</small>{% endif %}</td>
                     {% if pode_ver_todas %}
                     <td class="acoes-linha">
                         <form method="post" action="{% url 'atendimentos:excluir' r.pk %}">

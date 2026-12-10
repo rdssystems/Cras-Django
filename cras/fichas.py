@@ -36,11 +36,15 @@ def tela_de_ficha(request, registro, form_class, tabelas, *, template, destino, 
             if hasattr(registro, 'pessoa'):  # DSF, Isenção DMAE e PRÓ-PÃO entram no histórico do atendido pelo CPF
                 registro.pessoa = pessoa_do_cpf(request.unidade, registro.cpf, registro.nome)
             if novo:
+                registro.atendimento_origem = getattr(request, 'atendimento_modal', None)
                 registro.unidade = request.unidade
                 ao_criar(registro)
             registro.save()
             for tabela in linhas.values():
                 tabela.save()
+        if getattr(request, 'atendimento_modal', None):
+            return render(request, 'triagem/_ficha_salva.html')
         messages.success(request, sucesso[0] if novo else sucesso[1])
         return redirect(destino)
-    return render(request, template, {'form': form, 'titulo': titulo, 'registro': registro, **linhas})
+    modal = getattr(request, 'atendimento_modal', None)
+    return render(request, template, {'form': form, 'titulo': titulo, 'registro': registro, 'atendimento_modal': modal, 'base_template': 'triagem/_base_modal.html' if modal else 'base.html', **linhas})

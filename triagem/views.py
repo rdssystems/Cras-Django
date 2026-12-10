@@ -2,18 +2,35 @@ from datetime import date
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.utils import timezone
+from django.http import Http404, HttpResponseForbidden
+from django.views.decorators.clickjacking import xframe_options_sameorigin
 
 from atendimentos.models import RegistroAtendimento, motivos_da_unidade
 from cras.atualizacao import resposta_atualizavel, versao_de
-from cras.validadores import validar_cpf
-from pessoas.servicos import pessoa_do_cpf, somente_digitos
+from pessoas.servicos import cpf_limpo, pessoa_do_cpf
+from dsf.models import Dsf, pode_preencher_dsf
+from certidoes.models import Certidao
+from dmae.models import IsencaoDmae
+from propao.models import RequerimentoProPao
 
-from .forms import AtendimentoForm
+FORMULARIOS = (
+    ('dsf', 'DSF'), ('certidoes', 'Certidões'), ('dmae', 'Isenção DMAE'),
+    ('propao', 'Pró-Pão'), ('cad_atualizacao', 'Cad-único (Atualização)'),
+    ('cad_novo', 'Cad-único (Novo Cadastro)'),
+)
+
+MODELOS_DE_FORMULARIOS = {'dsf': Dsf, 'certidoes': Certidao, 'dmae': IsencaoDmae, 'propao': RequerimentoProPao}
+
+
+def formularios_salvos(atendimento):
+    return {chave for chave, modelo in MODELOS_DE_FORMULARIOS.items()
+            if modelo.objects.filter(unidade=atendimento.unidade, atendimento_origem=atendimento).exists()}
+
+from .forms import AtendimentoForm, CpfTriagemForm
 from .models import (
     STATUS_FILA, STATUS_PSICOSSOCIAL, Atendimento, TipoFila, listas_de_chamada, pode_atender, pode_liberar,
 )
@@ -55,12 +72,15 @@ def _contexto_das_filas(request, hoje):
         for item in lista['itens']:
             item.pode = pode_atender(request.user, item.status)
             item.minha = item.atendente_id == request.user.pk
+            item.precisa_cpf = not cpf_limpo(item.cpf)
+            item.pode_informar_cpf = (item.precisa_cpf and item.pode and
+                                       (not item.em_atendimento or item.minha or request.user.is_superuser))
         lista['sem_permissao'] = bool(lista['itens']) and not any(i.pode for i in lista['itens'])
     itens = [item for lista in listas for item in lista['itens']]
     # Quem está em atendimento mostra "há X min": a tela se renova a cada minuto enquanto houver alguém.
     minuto = timezone.localtime().strftime('%H%M') if any(i.em_atendimento for i in itens) else ''
     versao = versao_de(
-        request.user.pk, minuto, [[(i.pk, i.status, i.atendente_id) for i in lista['itens']] for lista in listas],
+        request.user.pk, minuto, [[(i.pk, i.status, i.atendente_id, i.precisa_cpf) for i in lista['itens']] for lista in listas],
     )
     return {'listas': listas, 'versao': versao, 'pode_liberar': pode_liberar(request.user)}
 
@@ -92,6 +112,18 @@ def _ja_atendido(request, atendimento):
     return redirect('triagem:filas')
 
 
+def _vincular_cpf_do_atendimento(atendimento):
+    """Vincula um atendimento ainda sem pessoa quando já há CPF válido, dentro da transação da ação."""
+    atendimento.refresh_from_db(fields=['cpf', 'pessoa'])
+    if not atendimento.pessoa_id:
+        pessoa = pessoa_do_cpf(atendimento.unidade, atendimento.cpf, atendimento.nome)
+        if pessoa:
+            Atendimento.objects.da_unidade(atendimento.unidade).filter(pk=atendimento.pk, pessoa__isnull=True).update(
+                pessoa=pessoa,
+            )
+            atendimento.refresh_from_db(fields=['pessoa'])
+
+
 @login_required
 def atender(request, pk):
     """Clicar em *Atender* reserva a pessoa e abre a página do atendimento."""
@@ -105,13 +137,18 @@ def atender(request, pk):
     if not pode_atender(request.user, atendimento.status):
         messages.error(request, 'Seu cargo não pode atender esta fila.')
         return redirect('triagem:filas')
+    if not cpf_limpo(atendimento.cpf):
+        return redirect('triagem:completar_cpf', pk=pk)
     if atendimento.atendente_id == request.user.pk:
         return redirect('triagem:atendimento', pk=pk)  # já era seu: continuar
 
     # UPDATE condicional: só um servidor consegue reservar. Dois cliques ao mesmo tempo -> o segundo atualiza 0 linhas.
-    reservou = da_unidade.filter(pk=pk, status=atendimento.status, atendente__isnull=True).update(
-        atendente=request.user, iniciado_em=timezone.now(),
-    )
+    with transaction.atomic():
+        reservou = da_unidade.filter(pk=pk, status=atendimento.status, atendente__isnull=True).update(
+            atendente=request.user, iniciado_em=timezone.now(),
+        )
+        if reservou:
+            _vincular_cpf_do_atendimento(atendimento)
     if reservou:
         return redirect('triagem:atendimento', pk=pk)
 
@@ -136,7 +173,10 @@ def atendimento(request, pk):
     if atendimento.atendente_id != request.user.pk and not request.user.is_superuser:
         messages.warning(request, f'{atendimento.atendente} está atendendo {atendimento.nome}.')
         return redirect('triagem:filas')
+    if not cpf_limpo(atendimento.cpf):
+        return redirect('triagem:completar_cpf', pk=pk)
     psicossocial = atendimento.status in STATUS_PSICOSSOCIAL
+    salvos = formularios_salvos(atendimento)
     return render(request, 'triagem/atendimento.html', {
         'atendimento': atendimento,
         'tipos_atendimento': [(tipo.value, tipo.label) for tipo in RegistroAtendimento.TIPOS_OFERECIDOS],
@@ -144,33 +184,60 @@ def atendimento(request, pk):
         'fila': TipoFila.PSICOSSOCIAL.label if psicossocial else TipoFila.ADMINISTRATIVO.label,
         'motivos': motivos_da_unidade(request.unidade),
         'hoje_consulta': timezone.localdate(),
+        'formularios': [(chave, rotulo, chave in salvos) for chave, rotulo in FORMULARIOS
+                        if chave != 'dsf' or pode_preencher_dsf(request.user)],
     })
 
 
 @login_required
-def informar_cpf(request, pk):
-    """Para quem chegou sem CPF (ou com CPF que não vale): informa o CPF na página do atendimento e vincula o atendido."""
-    if request.method != 'POST':
-        return redirect('triagem:filas')
+@xframe_options_sameorigin
+def formulario_atendimento(request, pk, tipo):
     atendimento = _atendimento_da_unidade(request, pk)
-    if atendimento.status not in STATUS_FILA:
-        return _ja_atendido(request, atendimento)
-    if not atendimento.em_atendimento or (atendimento.atendente_id != request.user.pk and not request.user.is_superuser):
-        messages.warning(request, 'Só quem está atendendo pode informar o CPF.')
-        return redirect('triagem:filas')
-    digitado = somente_digitos(request.POST.get('cpf', ''))
-    try:
-        if not digitado:
-            raise ValidationError('Informe o CPF.')
-        cpf = validar_cpf(digitado)
-    except ValidationError as erro:
-        messages.error(request, erro.messages[0])
-        return redirect('triagem:atendimento', pk=pk)
-    pessoa = pessoa_do_cpf(request.unidade, cpf, atendimento.nome)
-    Atendimento.objects.da_unidade(request.unidade).filter(pk=pk).update(cpf=cpf, pessoa=pessoa)
-    cadastrado = '' if pessoa.nome == atendimento.nome else f' (cadastrado(a) como {pessoa.nome})'
-    messages.success(request, f'CPF informado: {atendimento.nome} agora está no histórico dos atendidos{cadastrado}.')
-    return redirect('triagem:atendimento', pk=pk)
+    if atendimento.status not in STATUS_FILA or not atendimento.em_atendimento or (
+        atendimento.atendente_id != request.user.pk and not request.user.is_superuser
+    ):
+        return HttpResponseForbidden('Este atendimento não está com você.')
+    if not cpf_limpo(atendimento.cpf):
+        return HttpResponseForbidden('Informe o CPF na triagem antes de abrir o formulário.')
+    if tipo not in dict(FORMULARIOS):
+        raise Http404
+    if tipo == 'dsf' and not pode_preencher_dsf(request.user):
+        return HttpResponseForbidden('Você não pode preencher o DSF.')
+    if tipo in ('cad_atualizacao', 'cad_novo'):
+        return render(request, 'triagem/consulta_modal.html', {
+            'atendimento': atendimento, 'hoje_consulta': timezone.localdate(),
+            'titulo_consulta': dict(FORMULARIOS)[tipo], 'tipo_consulta': tipo,
+        })
+    from dsf import views as dsf_views
+    from certidoes import views as certidoes_views
+    from dmae import views as dmae_views
+    from propao import views as propao_views
+    request.atendimento_modal = atendimento
+    return {'dsf': dsf_views.criar, 'certidoes': certidoes_views.criar,
+            'dmae': dmae_views.criar, 'propao': propao_views.criar}[tipo](request)
+
+
+@login_required
+def completar_cpf(request, pk):
+    """Completa a triagem antiga sem CPF antes de permitir o atendimento."""
+    with transaction.atomic():
+        atendimento = get_object_or_404(Atendimento.objects.da_unidade(request.unidade).select_for_update(), pk=pk)
+        if not pode_atender(request.user, atendimento.status) or (
+            atendimento.em_atendimento and atendimento.atendente_id != request.user.pk and not request.user.is_superuser
+        ):
+            return HttpResponseForbidden('Você não pode alterar esta triagem.')
+        destino = 'triagem:atendimento' if atendimento.em_atendimento else 'triagem:filas'
+        kwargs = {'pk': pk} if atendimento.em_atendimento else {}
+        if cpf_limpo(atendimento.cpf):
+            return redirect(destino, **kwargs)
+        form = CpfTriagemForm(request.POST if request.method == 'POST' else None)
+        if request.method == 'POST' and form.is_valid():
+            atendimento.cpf = form.cleaned_data['cpf']
+            atendimento.pessoa = pessoa_do_cpf(request.unidade, atendimento.cpf, atendimento.nome)
+            atendimento.save(update_fields=['cpf', 'pessoa'])
+            messages.success(request, 'CPF registrado na triagem.')
+            return redirect(destino, **kwargs)
+    return render(request, 'triagem/completar_cpf.html', {'atendimento': atendimento, 'form': form})
 
 
 @login_required
@@ -186,6 +253,8 @@ def concluir(request, pk):
     if not pode_atender(request.user, atendimento.status):
         messages.error(request, 'Seu cargo não pode atender esta fila.')
         return redirect('triagem:filas')
+    if not cpf_limpo(atendimento.cpf):
+        return redirect('triagem:completar_cpf', pk=pk)
 
     tipos_oferecidos = {tipo.value for tipo in RegistroAtendimento.TIPOS_OFERECIDOS}
     tipo = request.POST.get('tipo_atendimento', '')
@@ -207,6 +276,8 @@ def concluir(request, pk):
             messages.warning(request, f'O atendimento de {atendimento.nome} não está mais com você.')
             return redirect('triagem:filas')
 
+        _vincular_cpf_do_atendimento(atendimento)
+        salvos = formularios_salvos(atendimento)
         RegistroAtendimento.objects.create(
             unidade=atendimento.unidade,
             data=agora.date(),
@@ -221,6 +292,10 @@ def concluir(request, pk):
             ),
             responsavel=request.user,
             observacoes=request.POST.get('observacoes', ''),
+            formularios_preenchidos=[rotulo for chave, rotulo in FORMULARIOS
+                                      if chave in salvos or (
+                                          chave in ('cad_atualizacao', 'cad_novo') and
+                                          chave in request.POST.getlist('formularios_preenchidos'))],
             atendimento_origem=atendimento,
         )
 

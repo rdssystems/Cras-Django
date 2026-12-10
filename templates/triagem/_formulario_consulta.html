@@ -1,11 +1,11 @@
 {% load cras_extras %}
-<section id="consulta-cadunico" class="consulta-cadunico" hidden aria-labelledby="consulta-titulo">
+<section id="consulta-cadunico" class="consulta-cadunico" aria-labelledby="consulta-titulo">
     <div class="consulta-cabecalho">
         <span class="consulta-icone material-symbols-outlined" aria-hidden="true">description</span>
         <div>
             <span class="consulta-identificacao">CadÚnico</span>
             <h2 id="consulta-titulo" tabindex="-1">Formulário de consulta</h2>
-            <p>Preencha os campos 1 a 3 durante o atendimento.</p>
+            <p>Preencha os campos necessários durante o atendimento.</p>
         </div>
     </div>
     <div class="consulta-aviso" role="note">
@@ -35,16 +35,16 @@
             <div class="consulta-grade">
                 <label>Data <input type="date" value="{{ hoje_consulta|date:'Y-m-d' }}"></label>
                 <label>Telefone <input type="tel" maxlength="30"></label>
-                <label class="consulta-larga">Nome do responsável familiar <input type="text" maxlength="200"></label>
+                <label class="consulta-larga">Nome do responsável familiar <input type="text" maxlength="200" value="{{ atendimento.nome }}"></label>
                 <label>Data de nascimento <input type="date"></label>
-                <label>CPF <input type="text" maxlength="20"></label>
+                <label>CPF <input type="text" maxlength="20" value="{{ atendimento.cpf }}"></label>
                 <label class="consulta-larga">Nome da mãe do responsável familiar <input type="text" maxlength="200"></label>
                 <label class="consulta-larga">Endereço <input type="text" maxlength="300"></label>
             </div>
             <h3>Se possuir acesso ao sistema</h3>
             <div class="consulta-grade">
                 <label>Renda per capita atual (R$) <input type="text" inputmode="decimal" maxlength="30"></label>
-                <label>Situação cadastral <select><option value="">Selecione</option><option>Cadastro Novo</option><option>Recadastro</option></select></label>
+                <label>Situação cadastral <select><option value="">Selecione</option><option{% if tipo_consulta == 'cad_novo' %} selected{% endif %}>Cadastro Novo</option><option{% if tipo_consulta == 'cad_atualizacao' %} selected{% endif %}>Recadastro</option></select></label>
                 <label class="consulta-larga">Observação <input type="text" maxlength="300"></label>
                 <label>Código familiar <input type="text" maxlength="50"></label>
                 <label>NIS <input type="text" maxlength="50"></label>
@@ -75,7 +75,10 @@
             <div class="consulta-grade"><label>Assinatura do analista <input type="text" maxlength="200"></label><label>Data <input type="date"></label></div>
             <p>Se houver necessidade de consultas extras, preencher no verso.</p>
         </fieldset>
-        <fieldset class="consulta-secao">
+        <div class="consulta-visita">
+            <label class="opcao-marcar"><input type="checkbox" id="consulta-visita" aria-controls="consulta-campo-3"> Visita domiciliar (exibir campo 3)</label>
+        </div>
+        <fieldset id="consulta-campo-3" class="consulta-secao" hidden>
             <legend>Campo 3: somente em caso de visita domiciliar</legend>
             <p>Visita</p><div class="consulta-opcoes">
                 <label><input type="checkbox"> Convocado</label>
@@ -106,5 +109,6 @@
     </div>
     <div class="consulta-acoes">
         <button type="button" class="btn btn-primario" id="consulta-imprimir"><span class="material-symbols-outlined" aria-hidden="true">print</span> Imprimir / Salvar em PDF</button>
+        <button type="button" class="btn btn-secundario" id="consulta-concluir">Concluir preenchimento</button>
     </div>
 </section>

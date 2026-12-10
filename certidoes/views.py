@@ -22,15 +22,20 @@ def criar(request):
             certidao = form.save(commit=False)
             certidao.unidade = request.unidade
             certidao.servidor = request.user
+            certidao.atendimento_origem = getattr(request, 'atendimento_modal', None)
             certidao.ficha_preenchida = True
             certidao.save()
+            if getattr(request, "atendimento_modal", None):
+                return render(request, "triagem/_ficha_salva.html")
             messages.success(request, 'Certidão registrada.')
             return redirect('certidoes:lista')
     else:
         form = CertidaoForm(initial={
             'data_solicitacao': timezone.localdate(), 'cidade': request.unidade.cidade,
+            'quem_solicitou': request.atendimento_modal.nome if getattr(request, 'atendimento_modal', None) else '',
         })
-    return render(request, 'certidoes/form.html', {'form': form, 'titulo': 'Nova Certidão'})
+    modal = getattr(request, 'atendimento_modal', None)
+    return render(request, 'certidoes/form.html', {'form': form, 'atendimento_modal': modal, 'base_template': 'triagem/_base_modal.html' if modal else 'base.html', 'titulo': 'Nova Certidão'})
 
 
 @login_required

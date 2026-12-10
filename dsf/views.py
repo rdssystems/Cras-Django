@@ -36,6 +36,8 @@ def lista(request):
 @somente_quem_preenche
 def criar(request):
     inicial = {'data': timezone.localdate(), 'beneficio_solicitado': Dsf.Beneficio.CESTA_BASICA}
+    if getattr(request, 'atendimento_modal', None):
+        inicial.update(nome=request.atendimento_modal.nome, cpf=request.atendimento_modal.cpf)
     return _ficha(request, Dsf(), 'Novo DSF', inicial)
 
 

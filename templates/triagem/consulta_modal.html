@@ -1,0 +1,5 @@
+{% extends 'triagem/_base_modal.html' %}
+{% load cras_extras %}
+{% block titulo %}{{ titulo_consulta }}{% endblock %}
+{% block conteudo %}{% include 'triagem/_formulario_consulta.html' %}{% endblock %}
+{% block scripts %}<script src="{% static_v 'cras/js/formulario-consulta.js' %}"></script>{% endblock %}

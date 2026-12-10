@@ -96,7 +96,7 @@ class OrdemDeChamadaTests(TestCase):
             ('Juca', S.ATENDIDO),  # já atendido: não aparece
         ]
         for nome, status in chegadas:
-            Atendimento.objects.create(unidade=unidade_de_teste(), nome=nome, status=status)
+            Atendimento.objects.create(unidade=unidade_de_teste(), nome=nome, status=status, cpf='52998224725')
 
     def nomes(self, listas):
         return {l['chave']: [i.nome for i in l['itens']] for l in listas}
@@ -180,17 +180,83 @@ class AtenderTests(TestCase):
         for ausente in ('<option value="ORIENTAÇÃO"', '<option value="OUTRO"', 'value="SEGUNDA VIA RG"', 'name="motivo" value="PSICOSSOCIAL"'):
             self.assertNotContains(resp, ausente)
 
-    def test_consulta_cadunico_disponivel_nos_dois_motivos(self):
+    def test_formularios_disponiveis_independentemente_dos_motivos(self):
         self.reservar(self.tec)
         resp = self.client.get(self.pagina)
-        for motivo in ('ATUALIZAÇÃO CADASTRAL - CADÚNICO', 'CADASTRO NOVO - CADÚNICO'):
-            self.assertContains(resp, f'data-abrir-consulta="{motivo}"')
+        for chave in ('certidoes', 'dmae', 'propao', 'cad_atualizacao', 'cad_novo'):
+            self.assertContains(resp, f'data-formulario="{chave}"')
+            self.assertContains(resp, f'aria-describedby="estado-formulario-{chave}"')
+        self.assertNotContains(resp, 'Não preenchido')
+        self.assertNotContains(resp, 'Abra os formulários necessários')
+        self.assertNotContains(resp, 'data-formulario="dsf"')
+        self.assertNotContains(resp, 'data-abrir-consulta')
+        resp = self.client.get(reverse('triagem:formulario_atendimento', args=[self.pessoa.pk, 'cad_novo']))
         for texto in ('Campo 1:', 'Campo 2:', 'Campo 3:', 'Campo 4: observações',
                       'CONSULTA 08', 'Imprimir / Salvar em PDF', 'não são gravados no sistema'):
             self.assertContains(resp, texto)
+        self.assertContains(resp, '<option selected>Cadastro Novo</option>')
+        self.assertContains(resp, 'id="consulta-visita" aria-controls="consulta-campo-3"')
+        self.assertContains(resp, 'id="consulta-campo-3" class="consulta-secao" hidden')
+        self.assertEqual(resp['X-Frame-Options'], 'SAMEORIGIN')
+
+    def test_fichas_do_atendimento_e_permissoes(self):
+        self.reservar(self.tec)
+        def url(tipo):
+            return reverse('triagem:formulario_atendimento', args=[self.pessoa.pk, tipo])
+        self.assertEqual(self.client.get(url('dsf')).status_code, 403)
+        for tipo in ('certidoes', 'dmae', 'propao'):
+            resp = self.client.get(url(tipo))
+            self.assertEqual(resp.status_code, 200)
+            self.assertEqual(resp['X-Frame-Options'], 'SAMEORIGIN')
+            self.assertContains(resp, 'value="Maria"')
+        resp = self.client.post(url('certidoes'), {'data_solicitacao': '2026-11-05',
+            'certidao_nascimento': 'on', 'de_quem': 'Outra pessoa', 'quem_solicitou': 'Maria'})
+        self.assertContains(resp, 'Formulário salvo')
+        self.assertEqual(Certidao.objects.get().atendimento_origem, self.pessoa)
+        self.client.force_login(self.psi)
+        self.assertEqual(self.client.get(url('certidoes')).status_code, 403)
+        self.assertEqual(self.client.post(url('certidoes'), {}).status_code, 403)
+
+    def test_confirmacoes_opcionais_sao_gravadas_e_validas(self):
+        self.reservar(self.tec)
+        self.client.post(self.concluir, {'formularios_preenchidos': ['dmae', 'cad_novo', 'dsf', 'inventado']})
+        self.assertEqual(RegistroAtendimento.objects.get().formularios_preenchidos,
+                         ['Cad-único (Novo Cadastro)'])
+
+    def test_ficha_salva_aparece_concluida_e_e_gravada_ao_concluir(self):
+        self.reservar(self.tec)
+        url = reverse('triagem:formulario_atendimento', args=[self.pessoa.pk, 'certidoes'])
+        self.client.post(url, {'data_solicitacao': '2026-11-05', 'certidao_nascimento': 'on',
+                               'de_quem': 'Outra pessoa', 'quem_solicitou': 'Maria'})
+        resp = self.client.get(self.pagina)
+        self.assertContains(resp, 'class="formulario-item formulario-concluido" data-item-formulario="certidoes"')
+        self.assertContains(resp, 'name="formularios_preenchidos" value="certidoes">')
+        self.client.post(self.concluir, {})  # continua confirmado até depois de atualizar a página
+        self.assertEqual(RegistroAtendimento.objects.get().formularios_preenchidos, ['Certidões'])
+
+    def test_todas_as_fichas_salvam_vinculadas_ao_atendimento(self):
+        from dmae.models import IsencaoDmae
+        from propao.models import RequerimentoProPao
+
+        self.reservar(self.psi)
+        vazio = {'TOTAL_FORMS': '0', 'INITIAL_FORMS': '0', 'MIN_NUM_FORMS': '0', 'MAX_NUM_FORMS': '1000'}
+        def tabelas(*prefixos):
+            return {f'{p}-{campo}': valor for p in prefixos for campo, valor in vazio.items()}
+        casos = (
+            ('dsf', Dsf, {'beneficio_solicitado': 'FRALDA', **tabelas('membros')}),
+            ('dmae', IsencaoDmae, {'solicitacao': 'PRIMEIRA', **tabelas('membros', 'evolucoes')}),
+            ('propao', RequerimentoProPao, {'solicitacao': 'PRIMEIRA', **tabelas('pessoas', 'procedimentos')}),
+        )
+        for tipo, modelo, dados in casos:
+            with self.subTest(tipo=tipo):
+                url = reverse('triagem:formulario_atendimento', args=[self.pessoa.pk, tipo])
+                self.assertContains(self.client.get(url), 'value="52998224725"')
+                resp = self.client.post(url, {'data': '2026-11-26', 'nome': 'Maria', **dados})
+                self.assertContains(resp, 'Formulário salvo')
+                self.assertEqual(modelo.objects.get().atendimento_origem, self.pessoa)
 
     def test_pagina_de_pessoa_da_fila_psicossocial_vem_com_o_tipo_psicossocial(self):
-        psico = Atendimento.objects.create(unidade=unidade_de_teste(), nome='João', status=S.AGUARDANDO_PSICO)
+        psico = Atendimento.objects.create(unidade=unidade_de_teste(), nome='João', status=S.AGUARDANDO_PSICO, cpf='52998224725')
         self.client.force_login(self.psi)
         self.client.post(reverse('triagem:atender', args=[psico.pk]))
         resp = self.client.get(reverse('triagem:atendimento', args=[psico.pk]))
@@ -274,7 +340,7 @@ class AtenderTests(TestCase):
         self.assertFalse(RegistroAtendimento.objects.exists())
 
     def test_devolver_solta_a_reserva_e_mantem_a_prioridade(self):
-        idoso = Atendimento.objects.create(unidade=unidade_de_teste(), nome='Lia', status=S.AGUARDANDO_80)
+        idoso = Atendimento.objects.create(unidade=unidade_de_teste(), nome='Lia', status=S.AGUARDANDO_80, cpf='52998224725')
         self.client.force_login(self.tec)
         self.client.post(reverse('triagem:atender', args=[idoso.pk]))
         resp = self.client.post(reverse('triagem:devolver', args=[idoso.pk]), follow=True)
@@ -316,7 +382,7 @@ class AtenderTests(TestCase):
 
     def test_tipo_que_nao_e_oferecido_vira_administrativo(self):
         for tipo in ('QUALQUER COISA', 'ORIENTAÇÃO', 'OUTRO'):
-            pessoa = Atendimento.objects.create(unidade=unidade_de_teste(), nome=f'P {tipo}')
+            pessoa = Atendimento.objects.create(unidade=unidade_de_teste(), nome=f'P {tipo}', cpf='52998224725')
             reservar_e_concluir(self.client_logado(), pessoa, {'tipo_atendimento': tipo})
             self.assertEqual(
                 RegistroAtendimento.objects.get(atendimento_origem=pessoa).tipo_atendimento,
@@ -347,8 +413,8 @@ class EmAtendimentoNasFilasTests(TestCase):
         self.tec = criar_usuario('tec')
         self.psi = criar_usuario('psi', cargo=Usuario.Cargo.PSICOLOGO)
         self.coord = criar_usuario('coord', cargo=Usuario.Cargo.COORDENADOR)
-        self.maria = Atendimento.objects.create(unidade=self.unidade, nome='Maria')
-        self.joao = Atendimento.objects.create(unidade=self.unidade, nome='João')
+        self.maria = Atendimento.objects.create(unidade=self.unidade, nome='Maria', cpf='52998224725')
+        self.joao = Atendimento.objects.create(unidade=self.unidade, nome='João', cpf='52998224725')
         self.ana = Atendimento.objects.create(unidade=self.unidade, nome='Ana', status=S.AGUARDANDO_60)
         Atendimento.objects.filter(pk=self.joao.pk).update(
             atendente=self.psi, iniciado_em=timezone.now() - timezone.timedelta(minutes=7),
@@ -643,7 +709,7 @@ class AtualizacaoDasFilasTests(TestCase):
         self.assertEqual(igual, {'versao': primeira['versao']})
 
     def test_quem_chega_e_quem_sai_da_fila_mudam_a_versao(self):
-        maria = Atendimento.objects.create(unidade=self.unidade, nome='Maria')
+        maria = Atendimento.objects.create(unidade=self.unidade, nome='Maria', cpf='52998224725')
         antes = self.consultar()
         Atendimento.objects.create(unidade=self.unidade, nome='João', status=S.AGUARDANDO_80)
         com_joao = self.consultar(versao=antes['versao'])
@@ -665,7 +731,7 @@ class AtualizacaoDasFilasTests(TestCase):
             self.assertEqual(self.client.get(reverse(nome)).status_code, 302)
 
     def test_botao_atender_so_aparece_para_quem_pode(self):
-        Atendimento.objects.create(unidade=self.unidade, nome='Psi', status=S.AGUARDANDO_PSICO)
+        Atendimento.objects.create(unidade=self.unidade, nome='Psi', status=S.AGUARDANDO_PSICO, cpf='52998224725')
         psico = Atendimento.objects.get(nome='Psi')
         botao = reverse('triagem:atender', args=[psico.pk])
         self.assertNotIn(botao, self.consultar()['html'])  # o Administrativo não atende a psicossocial
@@ -682,7 +748,7 @@ class AtualizacaoDasFilasTests(TestCase):
         self.assertNotContains(antigo, 'data-atualizar')
 
     def test_controle_muda_a_versao_quando_a_pessoa_e_atendida(self):
-        maria = Atendimento.objects.create(unidade=self.unidade, nome='Maria')
+        maria = Atendimento.objects.create(unidade=self.unidade, nome='Maria', cpf='52998224725')
         url = reverse('triagem:controle_atualizar')
         antes = self.consultar(url, data=f'{timezone.localdate():%Y-%m-%d}')
         self.assertIn('Maria', antes['html'])
@@ -759,7 +825,7 @@ class TriagemFilaEPrioridadeTests(TestCase):
         self.url = reverse('triagem:registrar')
 
     def registrar(self, **dados):
-        return self.client.post(self.url, {'nome': 'Ana', 'cpf': '', 'sem_cpf': 'on', **dados}, follow=True)
+        return self.client.post(self.url, {'nome': 'Ana', 'cpf': '52998224725', **dados}, follow=True)
 
     def test_fila_e_prioridade_viram_o_status_da_planilha(self):
         casos = [
@@ -799,7 +865,7 @@ class TriagemFilaEPrioridadeTests(TestCase):
 class MotivosNoAtendimentoTests(TestCase):
     def setUp(self):
         self.client.force_login(criar_usuario('tec'))
-        self.pessoa = Atendimento.objects.create(unidade=unidade_de_teste(), nome='Maria')
+        self.pessoa = Atendimento.objects.create(unidade=unidade_de_teste(), nome='Maria', cpf='52998224725')
 
     def test_concluir_aceita_varios_motivos_na_ordem_da_lista(self):
         reservar_e_concluir(self.client, self.pessoa, {

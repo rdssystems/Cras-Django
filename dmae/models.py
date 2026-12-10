@@ -73,6 +73,11 @@ class IsencaoDmae(ModeloDaUnidade):
         on_delete=models.SET_NULL, null=True, blank=True, related_name='isencoes_dmae'
     )
 
+    atendimento_origem = models.ForeignKey(
+        'triagem.Atendimento', on_delete=models.SET_NULL, null=True, blank=True,
+        editable=False, related_name='dmae_fichas', verbose_name='Atendimento de origem',
+    )
+
     class Meta:
         ordering = ['-data', '-id']
         verbose_name = 'Requerimento DMAE'

@@ -1,4 +1,4 @@
-{% extends 'base.html' %}
+{% extends base_template|default:'base.html' %}
 {% load cras_extras %}
 {% block titulo %}{{ titulo }} - CRAS{% endblock %}
 {% block conteudo %}
@@ -86,7 +86,7 @@
         <button class="btn btn-primario" type="submit">
             <span class="material-symbols-outlined">save</span> Salvar
         </button>
-        <a class="btn btn-secundario" href="{% url 'dmae:lista' %}">Voltar</a>
+        {% if not atendimento_modal %}<a class="btn btn-secundario" href="{% url 'dmae:lista' %}">Voltar</a>{% endif %}
     </div>
 </form>
 {% endblock %}

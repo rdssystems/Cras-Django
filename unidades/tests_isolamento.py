@@ -35,7 +35,7 @@ PAGINAS_COM_NOMES = [
 # Páginas e ações sobre um registro: rota -> chave em `registros`.
 DE_UM_REGISTRO = {
     'triagem:atender': 'na_fila', 'triagem:atendimento': 'na_fila', 'triagem:concluir': 'na_fila',
-    'triagem:devolver': 'na_fila', 'triagem:informar_cpf': 'na_fila', 'certidoes:editar': 'certidao', 'dsf:editar': 'dsf',
+    'triagem:devolver': 'na_fila', 'triagem:completar_cpf': 'na_fila', 'certidoes:editar': 'certidao', 'dsf:editar': 'dsf',
     'dmae:editar': 'dmae', 'propao:editar': 'propao',
 }
 # Contas e unidades: só o administrador do sistema (conferido em usuarios/tests.py e unidades/tests.py).
@@ -45,9 +45,9 @@ SO_ADMINISTRADOR = [
     'atendimentos:motivos', 'atendimentos:motivo_remover', 'atendimentos:excluir',
 ]
 # Só aceitam POST: o GET apenas devolve para a lista, sem consultar nada.
-SO_POST = ['triagem:atender', 'triagem:concluir', 'triagem:devolver', 'triagem:informar_cpf']
+SO_POST = ['triagem:atender', 'triagem:concluir', 'triagem:devolver']
 # Respondem JSON sobre um parâmetro; o isolamento é conferido em pessoas/tests.py (BuscarPorCpfTests).
-COM_PARAMETRO = ['pessoas:buscar']
+COM_PARAMETRO = ['pessoas:buscar', 'triagem:formulario_atendimento']
 SEM_DADOS_DE_UNIDADE = ['login', 'logout']
 
 
@@ -65,7 +65,7 @@ def rotas_do_sistema(padroes=None, prefixo=''):
 def povoar(unidade, marca):
     hoje = timezone.localdate()
     nome = f'PESSOA {marca}'
-    na_fila = Atendimento.objects.create(unidade=unidade, nome=nome)
+    na_fila = Atendimento.objects.create(unidade=unidade, nome=nome, cpf='52998224725')
     RegistroAtendimento.objects.create(unidade=unidade, nome=nome)
     certidao = Certidao.objects.create(unidade=unidade, data_solicitacao=hoje, quem_solicitou=nome, de_quem=nome)
     dsf = Dsf.objects.create(
@@ -165,6 +165,13 @@ class IsolamentoTests(TestCase):
         for modelo, linhas in antes.items():
             self.assertEqual(list(modelo.objects.order_by('pk').values()), linhas, modelo.__name__)
 
+    def test_formulario_de_atendimento_de_outra_unidade_nao_e_acessivel(self):
+        for usuario in self.quem_ve_a_alfa():
+            for tipo in ('dsf', 'certidoes', 'dmae', 'propao', 'cad_atualizacao', 'cad_novo'):
+                url = reverse('triagem:formulario_atendimento', args=[self.de_b['na_fila'].pk, tipo])
+                self.assertEqual(self.client.get(url).status_code, 404)
+                self.assertEqual(self.client.post(url, {}).status_code, 404)
+
     def test_unidade_enviada_no_formulario_e_ignorada(self):
         self.client.force_login(self.servidor_a)
         hoje = f'{timezone.localdate():%Y-%m-%d}'
@@ -174,7 +181,7 @@ class IsolamentoTests(TestCase):
             return {f'{p}-{campo}': valor for p in prefixos for campo, valor in vazio.items()}
 
         envios = [
-            (Atendimento, 'triagem:registrar', {'nome': 'Novo', 'tipo_fila': 'ADMINISTRATIVO', 'sem_cpf': 'on'}),
+            (Atendimento, 'triagem:registrar', {'nome': 'Novo', 'tipo_fila': 'ADMINISTRATIVO', 'cpf': '52998224725'}),
             (Certidao, 'certidoes:criar', {
                 'data_solicitacao': hoje, 'certidao_nascimento': 'on', 'de_quem': 'Novo', 'quem_solicitou': 'Novo',
             }),
