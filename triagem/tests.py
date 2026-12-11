@@ -170,13 +170,13 @@ class AtenderTests(TestCase):
         self.assertTrue(self.pessoa.em_atendimento)
         self.assertFalse(RegistroAtendimento.objects.exists())
 
-    def test_pagina_mostra_a_pessoa_so_os_dois_tipos_e_os_motivos_da_unidade(self):
+    def test_pagina_mostra_a_pessoa_o_tipo_da_triagem_e_os_motivos_da_unidade(self):
         self.reservar(self.tec)
         resp = self.client.get(self.pagina)
         for trecho in ('Maria', '52998224725', 'Senha Nº', 'Concluir atendimento', 'Devolver à fila', 'value="DMAE"'):
             self.assertContains(resp, trecho)
-        self.assertContains(resp, 'value="ATENDIMENTO ADMINISTRATIVO" selected')
-        self.assertContains(resp, 'value="ATENDIMENTO PSICOSSOCIAL"')
+        self.assertContains(resp, 'Atendimento administrativo')
+        self.assertNotContains(resp, 'name="tipo_atendimento"')
         for ausente in ('<option value="ORIENTAÇÃO"', '<option value="OUTRO"', 'value="SEGUNDA VIA RG"', 'name="motivo" value="PSICOSSOCIAL"'):
             self.assertNotContains(resp, ausente)
 
@@ -282,7 +282,8 @@ class AtenderTests(TestCase):
         self.client.force_login(self.psi)
         self.client.post(reverse('triagem:atender', args=[psico.pk]))
         resp = self.client.get(reverse('triagem:atendimento', args=[psico.pk]))
-        self.assertContains(resp, 'value="ATENDIMENTO PSICOSSOCIAL" selected')
+        self.assertContains(resp, 'Atendimento psicossocial')
+        self.assertNotContains(resp, 'name="tipo_atendimento"')
 
     def test_concluir_marca_atendido_e_cria_um_registro(self):
         self.reservar(self.tec)
@@ -294,7 +295,7 @@ class AtenderTests(TestCase):
         registro = RegistroAtendimento.objects.get()
         self.assertEqual(registro.atendimento_origem, self.pessoa)
         self.assertEqual(registro.responsavel, self.tec)
-        self.assertEqual(registro.tipo_atendimento, 'ATENDIMENTO PSICOSSOCIAL')
+        self.assertEqual(registro.tipo_atendimento, 'ATENDIMENTO ADMINISTRATIVO')
         self.assertEqual(registro.motivo, 'DMAE')
         self.assertEqual(registro.hora_atendimento, self.pessoa.hora_atendimento)
 
@@ -403,14 +404,20 @@ class AtenderTests(TestCase):
         self.assertEqual(psico.status, S.AGUARDANDO_PSICO)
         self.assertIsNone(psico.atendente)
 
-    def test_tipo_que_nao_e_oferecido_vira_administrativo(self):
-        for tipo in ('QUALQUER COISA', 'ORIENTAÇÃO', 'OUTRO'):
-            pessoa = Atendimento.objects.create(unidade=unidade_de_teste(), nome=f'P {tipo}', cpf='52998224725')
-            reservar_e_concluir(self.client_logado(), pessoa, {'tipo_atendimento': tipo})
-            self.assertEqual(
-                RegistroAtendimento.objects.get(atendimento_origem=pessoa).tipo_atendimento,
-                'ATENDIMENTO ADMINISTRATIVO',
-            )
+    def test_tipo_concluido_vem_da_fila_mesmo_com_valor_enviado_diferente(self):
+        casos = (
+            (S.AGUARDANDO_80, 'ATENDIMENTO PSICOSSOCIAL', RegistroAtendimento.Tipo.ADMINISTRATIVO),
+            (S.AGUARDANDO_PSICO_PCD, 'ATENDIMENTO ADMINISTRATIVO', RegistroAtendimento.Tipo.PSICOSSOCIAL),
+            (S.LIBRAS_PSICO, None, RegistroAtendimento.Tipo.PSICOSSOCIAL),
+        )
+        self.client.force_login(self.psi)
+        for status, enviado, esperado in casos:
+            with self.subTest(status=status, enviado=enviado):
+                pessoa = Atendimento.objects.create(unidade=unidade_de_teste(), nome='Pessoa', cpf='52998224725', status=status)
+                dados = {'tipo_atendimento': enviado} if enviado else {}
+                self.client.post(reverse('triagem:atender', args=[pessoa.pk]))
+                self.client.post(reverse('triagem:concluir', args=[pessoa.pk]), dados)
+                self.assertEqual(RegistroAtendimento.objects.get(atendimento_origem=pessoa).tipo_atendimento, esperado)
 
     def client_logado(self):
         self.client.force_login(self.tec)

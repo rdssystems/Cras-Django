@@ -179,8 +179,6 @@ def atendimento(request, pk):
     salvos = formularios_salvos(atendimento)
     return render(request, 'triagem/atendimento.html', {
         'atendimento': atendimento,
-        'tipos_atendimento': [(tipo.value, tipo.label) for tipo in RegistroAtendimento.TIPOS_OFERECIDOS],
-        'tipo_padrao': RegistroAtendimento.Tipo.PSICOSSOCIAL if psicossocial else RegistroAtendimento.Tipo.ADMINISTRATIVO,
         'fila': TipoFila.PSICOSSOCIAL.label if psicossocial else TipoFila.ADMINISTRATIVO.label,
         'motivos': motivos_da_unidade(request.unidade),
         'hoje_consulta': timezone.localdate(),
@@ -256,10 +254,8 @@ def concluir(request, pk):
     if not cpf_limpo(atendimento.cpf):
         return redirect('triagem:completar_cpf', pk=pk)
 
-    tipos_oferecidos = {tipo.value for tipo in RegistroAtendimento.TIPOS_OFERECIDOS}
-    tipo = request.POST.get('tipo_atendimento', '')
-    if tipo not in tipos_oferecidos:
-        tipo = RegistroAtendimento.Tipo.ADMINISTRATIVO
+    tipo = (RegistroAtendimento.Tipo.PSICOSSOCIAL if atendimento.status in STATUS_PSICOSSOCIAL
+            else RegistroAtendimento.Tipo.ADMINISTRATIVO)
 
     agora = timezone.localtime()
     com_o_servidor = da_unidade.filter(pk=pk, status=atendimento.status)

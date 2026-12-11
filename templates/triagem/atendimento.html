@@ -2,42 +2,32 @@
 {% load cras_extras %}
 {% block titulo %}Atendimento de {{ atendimento.nome }} - CRAS{% endblock %}
 {% block conteudo %}
+<div class="topo-acoes atendimento-topo-acoes">
+    <a class="btn btn-secundario" href="{% url 'triagem:filas' %}">
+        <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span> Voltar às filas
+    </a>
+</div>
 <div class="topo-pagina">
-    <div>
+    <div class="atendimento-topo-conteudo">
         <h1>Atendimento</h1>
         <p class="topo-sub">
-            <span class="material-symbols-outlined">confirmation_number</span>
-            Senha Nº {{ atendimento.numero }} · {{ fila }} · chegou às {{ atendimento.hora_entrada|time:'H:i'|default:'—' }}
+            <span class="material-symbols-outlined" aria-hidden="true">confirmation_number</span>
+            Senha Nº {{ atendimento.numero }} · chegou às {{ atendimento.hora_entrada|time:'H:i'|default:'—' }}
         </p>
-    </div>
-    <div class="topo-acoes">
-        <a class="btn btn-secundario" href="{% url 'triagem:filas' %}">
-            <span class="material-symbols-outlined">arrow_back</span> Voltar às filas
-        </a>
+        <div class="resumo-chips atendimento-topo-resumo">
+            <span class="chip"><span class="material-symbols-outlined" aria-hidden="true">person</span> <strong>{{ atendimento.nome }}</strong></span>
+            <span class="chip"><span class="material-symbols-outlined" aria-hidden="true">badge</span> CPF {{ atendimento.cpf|default:'não informado' }}</span>
+            <span class="chip"><span class="material-symbols-outlined" aria-hidden="true">category</span> {{ fila }}</span>
+            {% if atendimento.etiqueta %}
+            <span class="chip"><span class="material-symbols-outlined" aria-hidden="true">priority_high</span> {{ atendimento.etiqueta }}</span>
+            {% endif %}
+            <span class="chip"><span class="material-symbols-outlined" aria-hidden="true">schedule</span> Atendendo desde {{ atendimento.iniciado_em|time:'H:i' }}{% if atendimento.atendente_id != request.user.pk %} ({{ atendimento.atendente }}){% endif %}</span>
+        </div>
     </div>
 </div>
 
-<section class="card card-pad">
-    <div class="resumo-chips">
-        <span class="chip"><span class="material-symbols-outlined">person</span> <strong>{{ atendimento.nome }}</strong></span>
-        <span class="chip"><span class="material-symbols-outlined">badge</span> CPF {{ atendimento.cpf|default:'não informado' }}</span>
-        {% if atendimento.etiqueta %}
-        <span class="chip"><span class="material-symbols-outlined">priority_high</span> {{ atendimento.etiqueta }}</span>
-        {% endif %}
-        <span class="chip"><span class="material-symbols-outlined">schedule</span> Atendendo desde {{ atendimento.iniciado_em|time:'H:i' }}{% if atendimento.atendente_id != request.user.pk %} ({{ atendimento.atendente }}){% endif %}</span>
-    </div>
-</section>
-
 <form method="post" action="{% url 'triagem:concluir' atendimento.pk %}" class="card card-pad" data-atendimento="{{ atendimento.pk }}" data-usuario="{{ request.user.pk }}">
     {% csrf_token %}
-    <div class="campo">
-        <label for="tipo-atendimento">Tipo de atendimento <span class="obrigatorio">*</span></label>
-        <select name="tipo_atendimento" id="tipo-atendimento" class="form-select" required>
-            {% for valor, rotulo in tipos_atendimento %}
-            <option value="{{ valor }}"{% if valor == tipo_padrao %} selected{% endif %}>{{ rotulo }}</option>
-            {% endfor %}
-        </select>
-    </div>
     <div class="atendimento-grupos">
     <fieldset class="campo campo-grupo atendimento-motivos">
         <legend>Motivos do atendimento</legend>
