@@ -340,6 +340,7 @@ textarea.form-control { height: auto; min-height: 96px; padding: 10px 12px; }
 .campo-check input, .opcao-marcar input, .opcao-fila input { accent-color: var(--primary); width: 17px; height: 17px; margin: 0; flex-shrink: 0; }
 
 /* Tipo de fila na triagem: dois cartões, na cor de cada fila */
+.triagem-formulario { width: 100%; max-width: 640px; margin-inline: auto; }
 .opcoes-fila { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
 .campo .opcao-fila, .opcao-fila {
   display: flex; align-items: center; gap: 10px; margin: 0; padding: 14px 16px; cursor: pointer;
