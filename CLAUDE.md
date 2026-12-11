@@ -66,7 +66,7 @@ Outras formas de rodar:
 | `unidades` | `Unidade` | Unidades de CRAS, unidade atual de cada pedido (middleware), cadastro e testes de separação. Ver 4.0 |
 | `pessoas` | `Pessoa` | O atendido, reconhecido pelo CPF dentro da unidade, a busca do nome pelo CPF e a lista e o histórico dos atendidos (`historico.py`). Ver 4.7 |
 | `triagem` | `Atendimento` | Triagem, filas, atender e Controle diário. Comandos `importar_planilha` e `demo_triagens` |
-| `atendimentos` | `RegistroAtendimento`, `MotivoDoAtendimento` | Registro criado ao concluir o atendimento, lista (um dia por vez; colunas Data, Atendido com CPF, entrada, atendimento e tipo em letra menor embaixo do nome, Motivo, Responsável só com o primeiro nome e Obs. como ícone que abre o texto numa janela; o *Excluir* do administrador pede confirmação numa janela e avisa com um aviso temporário (toast, `extra_tags='toast'`), desde 11/12/2026) e a tela de motivos do administrador. Ver 4.3 |
+| `atendimentos` | `RegistroAtendimento`, `MotivoDoAtendimento` | Registro criado ao concluir o atendimento, lista (um dia por vez; colunas Data, Atendido com CPF, entrada, atendimento e tipo em letra menor embaixo do nome, Motivo, Responsável só com o primeiro nome e Obs. como ícone que abre o texto numa janela; o *Excluir* do administrador pede confirmação numa janela e avisa com toast, desde 11/12/2026) e a tela de motivos do administrador. Ver 4.3 |
 | `certidoes` | `Certidao` | Solicitação de 2ª via (ficha do cartório) e acompanhamento até a entrega: lista, cria e edita. Ver 4.6 |
 | `dsf` | `Dsf`, `MembroFamiliar` | Menu "DSF": ficha do Diagnóstico Sócio Familiar (cria e edita). Ver 4.6 |
 | `dmae` | `IsencaoDmae`, `MembroDmae`, `EvolucaoDmae` | Menu "Isenção DMAE": Requerimento DMAE (lista, cria e edita). Ver 4.6 |
@@ -241,6 +241,8 @@ Pontos do modelo de dados:
 - **Linhas que entram e saem** (composição familiar, evolução): `{% include '_tabela_linhas.html' with formset=... botao='...' icone='...' %}` com o script `cras/js/ficha.js`, que também limpa o campo de CPF. O formset precisa de `can_delete=True` e prefixo próprio.
 - **Ficha nova com tabelas:** a view usa `tela_de_ficha()` e `contar_situacoes()` (`cras/fichas.py`); as linhas usam `LinhaForm` ou `LinhaDePessoaForm` e `formset_de_linhas()`. Não copie esse fluxo para dentro do app.
 - **Lista com deferimento:** `_cartoes_de_situacao.html` (pendentes, deferidos, indeferidos) e `_situacao.html` (etiqueta; o objeto precisa de `resultado` e `pendente`).
+- **Nada de alerta do navegador** (`confirm()`, `alert()`, `prompt()`; um teste em `cras/tests.py` cobra). Para confirmar uma ação, ponha no botão de envio `data-confirmar="texto"` (mais `data-confirmar-titulo`, `data-confirmar-botao` e `data-confirmar-perigo`): o `base.html` abre a janela e, ao confirmar, envia o formulário com o mesmo botão (vale `formaction` e `formnovalidate`). Em JavaScript, `window.confirmarAcao({titulo, texto, botao, perigo}, funcao)`.
+- **Aviso depois da ação:** `messages.success(request, '…', extra_tags='toast')` mostra o aviso temporário (toast, some em 6 s). Hoje usam: excluir atendimento, adicionar e remover motivo, devolver e liberar atendimento e ativar ou desativar conta; as demais mensagens de sucesso continuam como faixa fixa.
 - **Datas:** sempre com `campo_de_data()` de `cras/formularios.py`; sem o formato ISO, o `<input type="date">` abre vazio na edição.
 - **Componentes existentes:**
   - estrutura: `card`, `card-pad`, `topo-pagina`, `titulo-secao`, `form-row`;
@@ -339,7 +341,7 @@ Pontos do modelo de dados:
 
 ## 9. Testes
 
-`.venv/Scripts/python manage.py test` → **283 testes, 282 passando** (11/12/2026).
+`.venv/Scripts/python manage.py test` → **285 testes, 284 passando** (11/12/2026).
 
 A falha é `test_sao_duas_filas_administrativa_e_psicossocial`: o commit `c1c2cae` (24/11) tirou do Painel os cards das duas filas, e o teste ainda os procura. Falta o usuário decidir entre ajustar o teste e devolver as filas ao Painel (seção 12).
 
@@ -358,6 +360,7 @@ A falha é `test_sao_duas_filas_administrativa_e_psicossocial`: o commit `c1c2ca
 | [unidades/tests_isolamento.py](unidades/tests_isolamento.py) | Duas unidades em **todas as rotas**: nada de uma aparece nem muda pela outra |
 | [pessoas/tests.py](pessoas/tests.py) | O atendido: CPF, `pessoa_do_cpf`, busca por CPF (por unidade), triagem com CPF obrigatório, completar triagem antiga, vínculo pelas fichas e pelo importador, e a migração que criou os atendidos |
 | [pessoas/tests_historico.py](pessoas/tests_historico.py) | Lista de atendidos (busca por nome e CPF) e histórico: junta as fichas e os atendimentos só da pessoa, ordem, triagem sem duplicar, totais e só leitura |
+| [cras/tests.py](cras/tests.py) (`SemAlertasDoNavegadorTests`) | Nenhum template ou JS chama `confirm()`, `alert()` ou `prompt()` |
 | [cras/tests_backup.py](cras/tests_backup.py) | Cópia de segurança: copiar e conferir, rodízio, comando e aviso no Painel do administrador |
 | [usuarios/tests_login.py](usuarios/tests_login.py) | Limite de tentativas de senha: bloqueio, janela, zerar, `/admin/`, usuário inexistente e `liberar_login` |
 
@@ -422,6 +425,7 @@ Toda mudança de regra deve vir com teste.
 | 10/12/2026 | CPF válido passou a ser obrigatório na triagem, sem exceção; foi retirado o preenchimento de CPF da tela de atendimento. Triagens antigas sem CPF precisam ser completadas pela fila antes de atender. Motivos e formulários usam proporção 40/40/20 em telas largas. Feito no localhost. |
 | 11/12/2026 | O usuário pediu para **ligar ao atendido tudo o que for possível**, para o histórico mostrar tudo dele. Feito: `Certidao.pessoa` (vinda do atendimento de origem) e as fichas sem CPF válido usam o atendido do atendimento. Não feito, por escolha do agente: ligar certidões e DSF antigos da planilha por nome (sem CPF, risco de juntar pessoas diferentes; só com conferência do usuário) e gravar o conteúdo do Cad-único (hoje só a indicação em `formularios_preenchidos`; aguarda decisão). |
 | 11/12/2026 | O usuário mandou fazer a **etapa 4**: lista de atendidos e histórico de cada um (`/atendidos/`, menu Gestão). Escolhas do agente: aparecem triagens sem registro de atendimento (orientação, quem foi embora) e os Cad-único marcados; todo usuário da unidade vê (decisão 6 de 04/12); ligar certidões e DSF antigos por nome continua dependendo do usuário. |
+| 11/12/2026 | O usuário pediu para trocar os alertas do navegador por janelas e usar toast onde couber. Feito: janela de confirmação única no `base.html` (`data-confirmar`) para excluir atendimento, remover motivo, liberar e devolver atendimento, desativar conta e concluir com consulta CadÚnico não impressa; toast nas ações de excluir, motivo, liberar/devolver e ativar/desativar conta. As outras mensagens de sucesso continuam como faixa fixa (escolha do agente: não mexer no que não tinha confirmação). Conferido no navegador. |
 
 ## 12. Pendências (próximos passos)
 

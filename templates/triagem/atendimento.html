@@ -78,7 +78,8 @@
             <span class="material-symbols-outlined">check_circle</span> Concluir atendimento
         </button>
         <button class="btn btn-secundario" type="submit" formaction="{% url 'triagem:devolver' atendimento.pk %}" formnovalidate
-                onclick="return confirm('Devolver {{ atendimento.nome|escapejs }} à fila? O que foi marcado aqui não será gravado.')">
+                data-confirmar="Devolver {{ atendimento.nome }} à fila? O que foi marcado aqui não será gravado."
+                data-confirmar-titulo="Devolver à fila" data-confirmar-botao="Devolver">
             <span class="material-symbols-outlined">undo</span> Devolver à fila
         </button>
     </div>

@@ -319,9 +319,9 @@ def devolver(request, pk):
         atendente=None, iniciado_em=None,
     )
     if minha or not atendimento.atendente_id:
-        messages.success(request, f'{atendimento.nome} voltou para a fila.')
+        messages.success(request, f'{atendimento.nome} voltou para a fila.', extra_tags='toast')
     else:
-        messages.success(request, f'{atendimento.nome} foi liberado(a): estava com {atendimento.atendente}.')
+        messages.success(request, f'{atendimento.nome} foi liberado(a): estava com {atendimento.atendente}.', extra_tags='toast')
     return redirect('triagem:filas')
 
 

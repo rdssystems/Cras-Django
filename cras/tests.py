@@ -3,7 +3,7 @@ import re
 from datetime import time, timedelta
 
 from django.db import connection
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
@@ -112,3 +112,17 @@ class PainelGraficosTests(TestCase):
         self.assertContains(resp, reverse('usuarios:lista'))  # o menu do administrador continua
         self.assertEqual(self.client.get('/administrativo/').status_code, 404)
         self.assertNotIn('administrativo_registroadministrativo', connection.introspection.table_names())
+
+
+class SemAlertasDoNavegadorTests(SimpleTestCase):
+    """Confirmações usam a janela do sistema (`data-confirmar`, ver base.html), nunca confirm(), alert() ou prompt()."""
+
+    def test_nenhum_arquivo_chama_alerta_do_navegador(self):
+        import re
+        from pathlib import Path
+
+        raiz = Path(__file__).resolve().parent.parent
+        padrao = re.compile(r'(?<![\w.])(?:window\.)?(?:confirm|alert|prompt)\(')
+        arquivos = [*raiz.joinpath('templates').rglob('*.html'), *raiz.joinpath('cras/static/cras/js').rglob('*.js')]
+        achados = [str(a.relative_to(raiz)) for a in arquivos if padrao.search(a.read_text(encoding='utf-8'))]
+        self.assertEqual(achados, [])

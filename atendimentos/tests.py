@@ -177,6 +177,7 @@ class MotivosDoAtendimentoTests(TestCase):
         motivo = MotivoDoAtendimento.objects.get(unidade=self.alfa, nome='DMAE')
         resp = self.client.post(reverse('atendimentos:motivo_remover', args=[motivo.pk]), follow=True)
         self.assertContains(resp, 'Motivo DMAE removido.')
+        self.assertContains(resp, 'toast-app toast-sucesso')
         self.assertNotIn('DMAE', motivos_da_unidade(self.alfa))
         self.assertIn('DMAE', motivos_da_unidade(self.beta))
         registro.refresh_from_db()
@@ -245,12 +246,11 @@ class ExcluirAtendimentoTests(TestCase):
         self.entrar_como_admin_na(self.alfa)
         resp = self.client.get(reverse('atendimentos:lista'))
         self.assertContains(resp, self.url)
-        self.assertContains(resp, 'id="modal-excluir"')  # confirmação em janela, não o confirm() do navegador
-        self.assertNotContains(resp, 'confirm(')
+        self.assertContains(resp, 'data-confirmar="Excluir o atendimento de Ana Exemplo')  # janela, não o confirm() do navegador
         self.client.force_login(self.coord)
         resp = self.client.get(reverse('atendimentos:lista'))
         self.assertNotContains(resp, self.url)
-        self.assertNotContains(resp, 'modal-excluir')
+        self.assertNotContains(resp, 'data-confirmar="Excluir')
 
     def test_administrador_exclui_e_volta_para_a_mesma_lista(self):
         self.entrar_como_admin_na(self.alfa)

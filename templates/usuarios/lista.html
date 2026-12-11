@@ -59,7 +59,8 @@
                             {% csrf_token %}
                             {% if u.is_active %}
                             <button class="btn btn-secundario btn-sm texto-vermelho" type="submit"
-                                    onclick="return confirm('Desativar a conta de {{ u|escapejs }}? A pessoa não vai conseguir entrar.')">
+                                    data-confirmar="Desativar a conta de {{ u }}? A pessoa não vai conseguir entrar."
+                                    data-confirmar-titulo="Desativar conta" data-confirmar-botao="Desativar" data-confirmar-perigo>
                                 <span class="material-symbols-outlined">block</span> Desativar
                             </button>
                             {% else %}

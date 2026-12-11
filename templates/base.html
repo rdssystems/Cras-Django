@@ -130,6 +130,23 @@
     {% block conteudo_login %}{% endblock %}
 </main>
 {% endif %}
+<div class="modal" id="modal-confirmar" role="alertdialog" aria-modal="true" aria-labelledby="modal-confirmar-titulo" aria-describedby="modal-confirmar-texto">
+    <div class="modal-fundo" data-modal-fechar></div>
+    <div class="modal-caixa">
+        <div class="modal-topo">
+            <h4 id="modal-confirmar-titulo">Confirmar</h4>
+            <button type="button" class="modal-fechar" data-modal-fechar aria-label="Fechar">
+                <span class="material-symbols-outlined" aria-hidden="true">close</span>
+            </button>
+        </div>
+        <div class="modal-corpo"><p id="modal-confirmar-texto" class="texto-observacao"></p></div>
+        <div class="modal-rodape">
+            <button type="button" class="btn btn-secundario" id="modal-confirmar-cancelar" data-modal-fechar>Cancelar</button>
+            <button type="button" class="btn btn-primario" id="modal-confirmar-ok">Confirmar</button>
+        </div>
+    </div>
+</div>
+
 <script>
 var menuBotao = document.querySelector('.menu-botao');
 var menuGestao = document.querySelector('.menu-gestao');
@@ -229,6 +246,41 @@ document.addEventListener('click', function (evento) {
         evento.target.classList.remove('mostrar');
     }
 });
+// Confirmação em janela, no lugar da caixa de confirmação do navegador. Em qualquer botão de envio:
+// data-confirmar="texto" (obrigatório), data-confirmar-titulo, data-confirmar-botao e data-confirmar-perigo.
+// Ao confirmar, o formulário é enviado com o mesmo botão (vale o formaction e o formnovalidate dele).
+(function () {
+    var janela = document.getElementById('modal-confirmar');
+    var ok = document.getElementById('modal-confirmar-ok');
+    var aoConfirmar = null;
+    window.confirmarAcao = function (opcoes, funcao) {
+        document.getElementById('modal-confirmar-titulo').textContent = opcoes.titulo || 'Confirmar';
+        document.getElementById('modal-confirmar-texto').textContent = opcoes.texto || '';
+        ok.textContent = opcoes.botao || 'Confirmar';
+        ok.className = 'btn ' + (opcoes.perigo ? 'btn-primario btn-perigo' : 'btn-primario');
+        aoConfirmar = funcao;
+        janela.classList.add('mostrar');
+        ok.focus();
+    };
+    ok.addEventListener('click', function () {
+        janela.classList.remove('mostrar');
+        var funcao = aoConfirmar;
+        aoConfirmar = null;
+        if (funcao) funcao();
+    });
+    document.addEventListener('click', function (evento) {
+        var botao = evento.target.closest('[data-confirmar]');
+        if (!botao || !botao.form) return;
+        evento.preventDefault();
+        window.confirmarAcao({
+            titulo: botao.dataset.confirmarTitulo, texto: botao.dataset.confirmar,
+            botao: botao.dataset.confirmarBotao, perigo: 'confirmarPerigo' in botao.dataset,
+        }, function () { botao.form.requestSubmit(botao); });
+    });
+    document.addEventListener('keydown', function (evento) {
+        if (evento.key === 'Escape' && janela.classList.contains('mostrar')) janela.classList.remove('mostrar');
+    });
+})();
 document.querySelectorAll('[data-toast]').forEach(function (toast) {
     var temporizador;
     function fecharToast() {
@@ -240,6 +292,7 @@ document.querySelectorAll('[data-toast]').forEach(function (toast) {
     temporizador = setTimeout(fecharToast, 6000);
 });
 </script>
+
 {% block scripts %}{% endblock %}
 </body>
 </html>

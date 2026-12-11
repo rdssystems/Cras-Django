@@ -68,7 +68,7 @@ def motivos(request):
     form = MotivoForm(request.POST or None, unidade=request.unidade)
     if form.is_valid():
         MotivoDoAtendimento.objects.create(unidade=request.unidade, nome=form.cleaned_data['nome'])
-        messages.success(request, f'Motivo {form.cleaned_data["nome"]} adicionado.')
+        messages.success(request, f'Motivo {form.cleaned_data["nome"]} adicionado.', extra_tags='toast')
         return redirect('atendimentos:motivos')
     lista_de_motivos = MotivoDoAtendimento.objects.da_unidade(request.unidade)
     return render(request, 'atendimentos/motivos.html', {'form': form, 'motivos': lista_de_motivos})
@@ -79,5 +79,5 @@ def motivos(request):
 def motivo_remover(request, pk):
     motivo = get_object_or_404(MotivoDoAtendimento.objects.da_unidade(request.unidade), pk=pk)
     motivo.delete()  # os atendimentos guardam o texto do motivo: o histórico não muda
-    messages.success(request, f'Motivo {motivo.nome} removido.')
+    messages.success(request, f'Motivo {motivo.nome} removido.', extra_tags='toast')
     return redirect('atendimentos:motivos')

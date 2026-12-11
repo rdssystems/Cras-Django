@@ -77,5 +77,5 @@ def alternar_ativo(request, pk):
     usuario.is_active = not usuario.is_active
     usuario.save(update_fields=['is_active'])
     acao = 'reativada' if usuario.is_active else 'desativada (não consegue mais entrar)'
-    messages.success(request, f'Conta de {usuario} {acao}.')
+    messages.success(request, f'Conta de {usuario} {acao}.', extra_tags='toast')
     return redirect('usuarios:lista')

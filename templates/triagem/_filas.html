@@ -48,7 +48,8 @@
                                 <form method="post" action="{% url 'triagem:devolver' item.id %}">
                                     {% csrf_token %}
                                     <button class="btn btn-secundario btn-sm" type="submit" id="liberar-{{ item.id }}"
-                                            onclick="return confirm('Liberar {{ item.nome|escapejs }}? Ela volta para a fila e {{ item.atendente|escapejs }} perde a reserva.')">
+                                            data-confirmar="Liberar {{ item.nome }}? Ela volta para a fila e {{ item.atendente }} perde a reserva."
+                                            data-confirmar-titulo="Liberar atendimento" data-confirmar-botao="Liberar">
                                         <span class="material-symbols-outlined">lock_open</span> Liberar
                                     </button>
                                 </form>

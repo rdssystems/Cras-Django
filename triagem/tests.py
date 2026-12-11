@@ -367,6 +367,7 @@ class AtenderTests(TestCase):
         self.client.post(reverse('triagem:atender', args=[idoso.pk]))
         resp = self.client.post(reverse('triagem:devolver', args=[idoso.pk]), follow=True)
         self.assertContains(resp, 'Lia voltou para a fila')
+        self.assertContains(resp, 'toast-app toast-sucesso')
         idoso.refresh_from_db()
         self.assertIsNone(idoso.atendente)
         self.assertIsNone(idoso.iniciado_em)

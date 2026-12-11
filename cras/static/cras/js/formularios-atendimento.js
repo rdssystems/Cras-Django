@@ -54,10 +54,16 @@
             modal.close();
         }
     });
+    var confirmado = false;
     form.addEventListener('submit', function (evento) {
-        if (sujo && !(evento.submitter && evento.submitter.hasAttribute('formaction')) &&
-            !window.confirm('Os dados da consulta CadÚnico não são gravados. Você já imprimiu ou salvou em PDF?')) {
+        if (sujo && !confirmado && !(evento.submitter && evento.submitter.hasAttribute('formaction'))) {
             evento.preventDefault();
+            var botao = evento.submitter;
+            window.confirmarAcao({
+                titulo: 'Concluir atendimento',
+                texto: 'Os dados da consulta CadÚnico não são gravados. Você já imprimiu ou salvou em PDF?',
+                botao: 'Sim, concluir',
+            }, function () { confirmado = true; form.requestSubmit(botao); });
             return;
         }
         try { sessionStorage.removeItem(chaveSessao); } catch (erro) { /* armazenamento indisponível */ }

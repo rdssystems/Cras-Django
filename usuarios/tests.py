@@ -67,7 +67,8 @@ class GestaoDeContasTests(TestCase):
         tec.refresh_from_db()
         self.assertEqual((tec.last_name, tec.cargo), ('Silva', 'PSICOLOGO'))
 
-        self.client.post(reverse('usuarios:alternar_ativo', args=[tec.pk]))
+        resp = self.client.post(reverse('usuarios:alternar_ativo', args=[tec.pk]), follow=True)
+        self.assertContains(resp, 'toast-app toast-sucesso')
         tec.refresh_from_db()
         self.assertFalse(tec.is_active)
 
