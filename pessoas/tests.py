@@ -131,6 +131,12 @@ class TriagemComCpfTests(TestCase):
         self.client.force_login(servidor(unidade=self.unidade))
         self.url = reverse('triagem:registrar')
 
+    def test_cpf_vem_antes_do_nome_e_recebe_o_foco(self):
+        html = self.client.get(reverse('triagem:registrar')).content.decode()
+        self.assertLess(html.index('id="id_cpf"'), html.index('id="id_nome"'))
+        self.assertRegex(html, r'<input[^>]*id="id_cpf"[^>]*autofocus|<input[^>]*autofocus[^>]*id="id_cpf"')
+        self.assertNotRegex(html, r'<input[^>]*id="id_nome"[^>]*autofocus')
+
     def registrar(self, **dados):
         return self.client.post(self.url, {'nome': 'Ana Exemplo', 'tipo_fila': 'ADMINISTRATIVO', **dados}, follow=True)
 

@@ -100,7 +100,7 @@ Pontos do modelo de dados:
 - **Transferência:** mudar a unidade de uma conta não move os registros que ela fez.
 
 ### 4.1 Triagem (`/triagem/registrar/`)
-- **Campos:** nome, CPF válido **obrigatório** (ver 4.7), **tipo de fila** e **prioridade**.
+- **Campos:** CPF válido **obrigatório** (ver 4.7), nome, **tipo de fila** e **prioridade**. O **CPF vem primeiro** e recebe o foco: o nome fica travado até o CPF ter 11 números e ser conferido (ao digitar o 11º número ou ao dar Tab). Se a unidade já tem esse atendido, o nome é preenchido e continua travado; se não tem, o nome é liberado e recebe o foco. Mudar o CPF apaga o nome que veio do cadastro. Se o formulário voltar com erro, tudo fica editável. Sem JavaScript, os campos funcionam normalmente.
   - Tipo de fila: *Atendimento administrativo* ou *Atendimento psicossocial*.
   - Prioridade: sem prioridade, 60+, 80+, PcD, Autista, Gestante ou criança de colo, Libras.
 - **Status combinado:** o banco guarda um só `status`, no vocabulário da planilha (ex.: `AGUARDANDO ATENDIMENTO PSICOSSOCIAL 60+`). A conversão está em `STATUS_DA_FILA` ([triagem/models.py](triagem/models.py)) e é feita no `save()` do [triagem/forms.py](triagem/forms.py).
@@ -341,7 +341,7 @@ Pontos do modelo de dados:
 
 ## 9. Testes
 
-`.venv/Scripts/python manage.py test` → **285 testes, 284 passando** (11/12/2026).
+`.venv/Scripts/python manage.py test` → **286 testes, 285 passando** (11/12/2026).
 
 A falha é `test_sao_duas_filas_administrativa_e_psicossocial`: o commit `c1c2cae` (24/11) tirou do Painel os cards das duas filas, e o teste ainda os procura. Falta o usuário decidir entre ajustar o teste e devolver as filas ao Painel (seção 12).
 
@@ -426,6 +426,7 @@ Toda mudança de regra deve vir com teste.
 | 11/12/2026 | O usuário pediu para **ligar ao atendido tudo o que for possível**, para o histórico mostrar tudo dele. Feito: `Certidao.pessoa` (vinda do atendimento de origem) e as fichas sem CPF válido usam o atendido do atendimento. Não feito, por escolha do agente: ligar certidões e DSF antigos da planilha por nome (sem CPF, risco de juntar pessoas diferentes; só com conferência do usuário) e gravar o conteúdo do Cad-único (hoje só a indicação em `formularios_preenchidos`; aguarda decisão). |
 | 11/12/2026 | O usuário mandou fazer a **etapa 4**: lista de atendidos e histórico de cada um (`/atendidos/`, menu Gestão). Escolhas do agente: aparecem triagens sem registro de atendimento (orientação, quem foi embora) e os Cad-único marcados; todo usuário da unidade vê (decisão 6 de 04/12); ligar certidões e DSF antigos por nome continua dependendo do usuário. |
 | 11/12/2026 | O usuário pediu para trocar os alertas do navegador por janelas e usar toast onde couber. Feito: janela de confirmação única no `base.html` (`data-confirmar`) para excluir atendimento, remover motivo, liberar e devolver atendimento, desativar conta e concluir com consulta CadÚnico não impressa; toast nas ações de excluir, motivo, liberar/devolver e ativar/desativar conta. As outras mensagens de sucesso continuam como faixa fixa (escolha do agente: não mexer no que não tinha confirmação). Conferido no navegador. |
+| 12/12/2026 | Na Nova Triagem, o CPF passa a ser o primeiro campo: ao dar Tab, o nome do atendido já cadastrado é carregado e travado; sem cadastro, o nome é liberado para digitar. Sugestão do usuário, aceita; escolha do agente: travar o nome do cadastrado (evita grafias diferentes da mesma pessoa). Conferido no navegador. |
 
 ## 12. Pendências (próximos passos)
 

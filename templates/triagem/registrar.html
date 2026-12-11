@@ -11,8 +11,8 @@
         <form method="post" novalidate>
             {% csrf_token %}
             {% for erro in form.non_field_errors %}<div class="alerta alerta-erro">{{ erro }}</div>{% endfor %}
-            {% include '_campo.html' with campo=form.nome %}
             {% include '_campo.html' with campo=form.cpf %}
+            {% include '_campo.html' with campo=form.nome %}
 
             <fieldset class="campo campo-grupo{% if form.tipo_fila.errors %} com-erro{% endif %}">
                 <legend>{{ form.tipo_fila.label }} <span class="obrigatorio">*</span></legend>
@@ -47,19 +47,58 @@
     var cpf = document.getElementById('id_cpf');
     var nome = document.getElementById('id_nome');
     var urlDaBusca = '{% url "pessoas:buscar" %}';
+    var conferido = '';      // CPF já conferido com o servidor
+    var preenchido = false;  // o nome atual veio do cadastro
 
-    // Com os 11 números, procura quem já foi atendido na unidade e completa o nome se ainda estiver em branco.
-    function buscarNome() {
-        fetch(urlDaBusca + '?cpf=' + encodeURIComponent(cpf.value), {
+    function travar(motivo) {
+        nome.readOnly = true;
+        nome.placeholder = motivo;
+    }
+    function liberar() {
+        nome.readOnly = false;
+        nome.placeholder = 'Nome completo';
+    }
+    function procurar() {
+        var numero = cpf.value;
+        if (numero.length !== 11 || numero === conferido) return;
+        conferido = numero;
+        travar('Procurando…');
+        fetch(urlDaBusca + '?cpf=' + encodeURIComponent(numero), {
             credentials: 'same-origin', headers: { 'Accept': 'application/json' }
         }).then(function (r) { return r.ok ? r.json() : {}; }).then(function (dados) {
-            if (dados.encontrado && !nome.value.trim()) nome.value = dados.nome;
-        }).catch(function () {});
+            if (cpf.value !== numero) return;  // o CPF mudou enquanto a resposta vinha
+            if (dados.encontrado) {
+                nome.value = dados.nome;
+                preenchido = true;
+                travar('Atendido já cadastrado');
+            } else {
+                liberar();
+                if (document.activeElement === document.body || document.activeElement === nome) nome.focus();
+            }
+        }).catch(function () {
+            conferido = '';
+            liberar();  // sem resposta do servidor, não impede o registro
+        });
     }
+
+    // Formulário devolvido com erro: CPF e nome já digitados, tudo editável.
+    if (cpf.value && nome.value) {
+        conferido = cpf.value;
+    } else {
+        travar('Informe o CPF primeiro');
+        if (cpf.value.length === 11) procurar();
+    }
+
     cpf.addEventListener('input', function () {
         cpf.value = cpf.value.replace(/\D/g, '').slice(0, 11);
-        if (cpf.value.length === 11) buscarNome();
+        if (cpf.value !== conferido) {  // CPF alterado: o nome volta a depender dele
+            conferido = '';
+            if (preenchido) { nome.value = ''; preenchido = false; }
+            travar('Informe o CPF primeiro');
+        }
+        if (cpf.value.length === 11) procurar();
     });
+    cpf.addEventListener('blur', procurar);  // Tab ou clique fora
 })();
 </script>
 {% endblock %}

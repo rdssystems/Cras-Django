@@ -867,6 +867,7 @@ h1, h2, h3, h4, h5, h6 { font-weight: 600; }
 .atendido-detalhe { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 2px; font-size: .78rem; color: var(--muted); }
 .btn-perigo { background: var(--danger); border-color: var(--danger); color: #fff; }
 .btn-perigo:hover { filter: brightness(.92); }
+.form-control[readonly] { background: var(--surface-low, #eef0f5); color: var(--muted, #5b6472); cursor: default; }
 .texto-observacao { margin: 0 0 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* Unidade na barra superior: texto para o servidor, seletor para o administrador do sistema. */

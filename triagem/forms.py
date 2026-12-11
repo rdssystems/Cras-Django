@@ -22,12 +22,14 @@ class AtendimentoForm(forms.ModelForm):
 
     class Meta:
         model = Atendimento
-        fields = ['nome', 'cpf']
+        fields = ['cpf', 'nome']
         widgets = {
-            'nome': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Nome completo', 'autofocus': True}),
+            'nome': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Nome completo'}),
             'cpf': forms.TextInput(attrs={
                 'class': 'form-control',
                 'placeholder': '00000000000',
+                'autofocus': True,
+                'autocomplete': 'off',
                 'inputmode': 'numeric',
                 'maxlength': '11',
                 'pattern': '[0-9]{11}',
