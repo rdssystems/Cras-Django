@@ -39,10 +39,13 @@
             <span class="material-symbols-outlined" aria-hidden="true">person_add</span> Nova Triagem
         </a>
         <details class="menu-gestao">
-        <summary class="sidebar-link {% if request.resolver_match.view_name|startswith:'atendimentos' or request.resolver_match.view_name|startswith:'certidoes' or request.resolver_match.view_name|startswith:'dsf' or request.resolver_match.view_name|startswith:'dmae' or request.resolver_match.view_name|startswith:'propao' or request.resolver_match.view_name|startswith:'tap' %}ativo{% endif %}"><span class="material-symbols-outlined" aria-hidden="true">folder</span> Gestão <span class="material-symbols-outlined seta-menu" aria-hidden="true">expand_more</span></summary>
+        <summary class="sidebar-link {% if request.resolver_match.view_name|startswith:'atendimentos' or request.resolver_match.view_name|startswith:'certidoes' or request.resolver_match.view_name|startswith:'dsf' or request.resolver_match.view_name|startswith:'dmae' or request.resolver_match.view_name|startswith:'propao' or request.resolver_match.view_name|startswith:'tap' or request.resolver_match.namespace == 'pessoas' %}ativo{% endif %}"><span class="material-symbols-outlined" aria-hidden="true">folder</span> Gestão <span class="material-symbols-outlined seta-menu" aria-hidden="true">expand_more</span></summary>
         <div class="menu-gestao-itens">
         <a class="sidebar-link {% if request.resolver_match.view_name|startswith:'atendimentos' %}ativo{% endif %}" href="{% url 'atendimentos:lista' %}">
             <span class="material-symbols-outlined" aria-hidden="true">description</span> Atendimentos
+        </a>
+        <a class="sidebar-link {% if request.resolver_match.namespace == 'pessoas' %}ativo{% endif %}" href="{% url 'pessoas:lista' %}">
+            <span class="material-symbols-outlined" aria-hidden="true">group</span> Atendidos
         </a>
         <a class="sidebar-link {% if request.resolver_match.namespace == 'dsf' %}ativo{% endif %}" href="{% url 'dsf:lista' %}">
             <span class="material-symbols-outlined" aria-hidden="true">task</span> DSF

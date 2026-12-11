@@ -82,7 +82,7 @@ Por que essa ordem:
 - **Busca por CPF:** rota que devolve o nome de quem já existe na unidade (só para logados). A visita, a entrevista e a triagem usam para preencher o nome ao digitar o CPF.
 - **Cuidado:** é a mudança de maior risco do plano, porque mexe em dados reais. Cópia do banco antes, ensaio da migração numa cópia e conferência das quantidades (como na multiunidade).
 
-### Etapa 4: Histórico do atendido
+### Etapa 4: Histórico do atendido (feita em 11/12/2026)
 
 - **Lista** (`/atendidos/`, no menu *Gestão*): busca por nome ou CPF, 25 por página, com quantidade de atendimentos e data do último.
 - **Ficha do atendido** (`/atendidos/<pk>/`): todos os serviços já prestados, do mais recente para o mais antigo: atendimentos (data, tipo, motivos, responsável), DSF, certidões, Isenção DMAE, PRÓ-PÃO e, depois, visitas e entrevistas. Cada linha leva ao registro.

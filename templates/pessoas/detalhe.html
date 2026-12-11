@@ -1,0 +1,51 @@
+{% extends 'base.html' %}
+{% block titulo %}{{ pessoa.nome }} - Histórico - CRAS{% endblock %}
+{% block conteudo %}
+<div class="topo-pagina">
+    <div>
+        <h1>{{ pessoa.nome }}</h1>
+        <p class="topo-sub">
+            <span class="material-symbols-outlined">badge</span>
+            CPF {{ pessoa.cpf_formatado|default:'não informado' }}{% if primeira_ida %} · primeira ida em {{ primeira_ida|date:'d/m/Y' }}{% endif %}
+        </p>
+    </div>
+    <div class="topo-acoes">
+        <a class="btn btn-secundario" href="{% url 'pessoas:lista' %}">
+            <span class="material-symbols-outlined">arrow_back</span> Atendidos
+        </a>
+    </div>
+</div>
+<section class="card card-pad">
+    <div class="resumo-chips">
+        <span class="chip"><span class="material-symbols-outlined">confirmation_number</span> <strong>{{ idas }}</strong> ida{{ idas|pluralize }} ao CRAS</span>
+        {% for rotulo, quantidade in totais %}
+        {% if quantidade %}<span class="chip"><strong>{{ quantidade }}</strong> {{ rotulo }}</span>{% endif %}
+        {% endfor %}
+    </div>
+</section>
+<div class="card">
+    <div class="tabela-wrap">
+        <table class="tabela">
+            <thead>
+                <tr><th>Data</th><th>Serviço</th><th>Detalhes</th><th>Situação</th><th></th></tr>
+            </thead>
+            <tbody>
+                {% for e in eventos %}
+                <tr>
+                    <td>{{ e.data|date:'d/m/Y'|default:'—' }}</td>
+                    <td><span class="chip" style="padding:4px 10px"><span class="material-symbols-outlined" style="font-size:16px">{{ e.icone }}</span> {{ e.tipo }}</span></td>
+                    <td>
+                        {% for d in e.detalhes %}{{ d }}{% if not forloop.last %}<br>{% endif %}{% endfor %}
+                        {% if e.observacoes %}<br><small>{{ e.observacoes }}</small>{% endif %}
+                    </td>
+                    <td>{% if e.situacao %}<span class="badge-pill badge-neutro">{{ e.situacao }}</span>{% else %}—{% endif %}</td>
+                    <td class="acoes-linha"><a class="btn btn-secundario btn-sm" href="{{ e.url }}">Abrir</a></td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="5"><div class="vazio"><span class="material-symbols-outlined">search_off</span>Nada registrado para esta pessoa.</div></td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

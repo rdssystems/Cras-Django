@@ -250,6 +250,8 @@ Todas as views usam `@login_required` e filtram pela unidade atual (`request.uni
 | `/triagem/atendimento/<pk>/concluir/` | `triagem.concluir` | — (POST) | Marca como ATENDIDO e cria `RegistroAtendimento` |
 | `/triagem/atendimento/<pk>/devolver/` | `triagem.devolver` | — (POST) | Devolve à fila; Coordenador e administrador liberam o de outro |
 | `/triagem/pendente/<pk>/cpf/` | `triagem.completar_cpf` | `triagem/completar_cpf.html` | Completa triagem antiga sem CPF válido antes do atendimento; respeita unidade, fila e reserva. |
+| `/atendidos/` | `pessoas.lista` | todos | Lista dos atendidos da unidade, com busca por nome ou CPF |
+| `/atendidos/<pk>/` | `pessoas.detalhe` | todos | Histórico do atendido: atendimentos, triagens e fichas |
 | `/atendidos/buscar/?cpf=` | `pessoas.buscar` | — (JSON) | Nome de quem já foi atendido na unidade com esse CPF |
 | `/atendimentos/<pk>/excluir/` | `atendimentos.excluir` | — (POST) | Exclui o registro de atendimento (só administrador); o `/admin/` guarda quem apagou |
 | `/atendimentos/motivos/` e `<pk>/remover/` | `atendimentos.motivos`, `motivo_remover` | `atendimentos/motivos.html` | Motivos da unidade em uso: criar e remover (só administrador do sistema) |

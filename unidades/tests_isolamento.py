@@ -13,6 +13,7 @@ from certidoes.models import Certidao
 from dmae.models import EvolucaoDmae, IsencaoDmae
 from dsf.models import Dsf, MembroFamiliar
 from propao.models import ProcedimentoProPao, RequerimentoProPao
+from pessoas.models import Pessoa
 from triagem.models import Atendimento
 from usuarios.models import Usuario
 
@@ -22,7 +23,7 @@ from .testing import unidade_de_teste
 PAGINAS = [
     'inicio', 'triagem:registrar', 'triagem:filas', 'triagem:controle', 'atendimentos:lista',
     'certidoes:lista', 'certidoes:criar', 'dsf:lista', 'dsf:criar', 'dmae:lista', 'dmae:criar',
-    'propao:lista', 'propao:criar', 'tap:mensal',
+    'propao:lista', 'propao:criar', 'tap:mensal', 'pessoas:lista',
     'triagem:filas_atualizar', 'triagem:controle_atualizar', 'indicadores',
 ]
 # Respondem JSON e só aceitam a unidade da página (?unidade=).
@@ -30,13 +31,13 @@ ATUALIZACOES = ['triagem:filas_atualizar', 'triagem:controle_atualizar', 'indica
 # Destas, as que mostram o nome das pessoas da unidade.
 PAGINAS_COM_NOMES = [
     'triagem:filas', 'triagem:controle', 'atendimentos:lista', 'certidoes:lista', 'dsf:lista',
-    'dmae:lista', 'propao:lista',
+    'dmae:lista', 'propao:lista', 'pessoas:lista',
 ]
 # Páginas e ações sobre um registro: rota -> chave em `registros`.
 DE_UM_REGISTRO = {
     'triagem:atender': 'na_fila', 'triagem:atendimento': 'na_fila', 'triagem:concluir': 'na_fila',
     'triagem:devolver': 'na_fila', 'triagem:completar_cpf': 'na_fila', 'certidoes:editar': 'certidao', 'dsf:editar': 'dsf',
-    'dmae:editar': 'dmae', 'propao:editar': 'propao',
+    'dmae:editar': 'dmae', 'propao:editar': 'propao', 'pessoas:detalhe': 'pessoa',
 }
 # Contas e unidades: só o administrador do sistema (conferido em usuarios/tests.py e unidades/tests.py).
 SO_ADMINISTRADOR = [
@@ -76,8 +77,9 @@ def povoar(unidade, marca):
     evolucao = EvolucaoDmae.objects.create(requerimento=dmae, data=hoje, procedimento=f'VISITA {marca}')
     propao = RequerimentoProPao.objects.create(unidade=unidade, data=hoje, solicitacao='PRIMEIRA', nome=nome)
     ProcedimentoProPao.objects.create(requerimento=propao, data=hoje, procedimento=f'VISITA {marca}')
+    pessoa = Pessoa.objects.create(unidade=unidade, cpf='52998224725', nome=nome)
     return {
-        'na_fila': na_fila, 'certidao': certidao, 'dsf': dsf, 'dmae': dmae, 'evolucao': evolucao,
+        'pessoa': pessoa, 'na_fila': na_fila, 'certidao': certidao, 'dsf': dsf, 'dmae': dmae, 'evolucao': evolucao,
         'propao': propao,
     }
 

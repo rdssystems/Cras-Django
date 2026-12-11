@@ -1,0 +1,49 @@
+{% extends 'base.html' %}
+{% block titulo %}Atendidos - CRAS{% endblock %}
+{% block conteudo %}
+<div class="topo-pagina">
+    <div>
+        <h1>Atendidos</h1>
+        <p class="topo-sub">
+            <span class="material-symbols-outlined">group</span>
+            {{ page.paginator.count }} pessoa{{ page.paginator.count|pluralize }}{% if busca %} na busca{% endif %}
+        </p>
+    </div>
+</div>
+<form method="get" class="filtros">
+    <div class="campo">
+        <label for="filtro-busca">Nome ou CPF</label>
+        <input id="filtro-busca" type="search" name="q" class="form-control" value="{{ busca }}" autocomplete="off">
+    </div>
+    <button class="btn btn-primario" type="submit">Buscar</button>
+    {% if busca %}<a class="btn btn-secundario" href="{% url 'pessoas:lista' %}">Limpar</a>{% endif %}
+</form>
+<div class="card">
+    <div class="tabela-wrap">
+        <table class="tabela">
+            <thead>
+                <tr><th>Nome</th><th>CPF</th><th>Idas ao CRAS</th><th>Atendimentos</th><th>Última ida</th><th></th></tr>
+            </thead>
+            <tbody>
+                {% for p in page %}
+                <tr>
+                    <td><strong>{{ p.nome }}</strong></td>
+                    <td>{{ p.cpf_formatado|default:'—' }}</td>
+                    <td>{{ p.idas }}</td>
+                    <td>{{ p.atendimentos }}</td>
+                    <td>{{ p.ultima_ida|date:'d/m/Y'|default:'—' }}</td>
+                    <td class="acoes-linha">
+                        <a class="btn btn-secundario btn-sm" href="{% url 'pessoas:detalhe' p.pk %}">
+                            <span class="material-symbols-outlined">history</span> Histórico
+                        </a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="6"><div class="vazio"><span class="material-symbols-outlined">search_off</span>Nenhum atendido encontrado.</div></td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% include '_paginacao.html' %}
+{% endblock %}

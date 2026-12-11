@@ -64,7 +64,7 @@ Outras formas de rodar:
 |---|---|---|
 | `cras` | — | Projeto: `settings.py`, `urls.py`, Painel (`views.inicio`), gráficos (`graficos.py`), cópia de segurança (`backup.py`, comando `backup_banco`), template tags (`templatetags/cras_extras.py`), CSS/JS (`static/cras/`) |
 | `unidades` | `Unidade` | Unidades de CRAS, unidade atual de cada pedido (middleware), cadastro e testes de separação. Ver 4.0 |
-| `pessoas` | `Pessoa` | O atendido, reconhecido pelo CPF dentro da unidade, e a busca do nome pelo CPF. Ver 4.7 |
+| `pessoas` | `Pessoa` | O atendido, reconhecido pelo CPF dentro da unidade, a busca do nome pelo CPF e a lista e o histórico dos atendidos (`historico.py`). Ver 4.7 |
 | `triagem` | `Atendimento` | Triagem, filas, atender e Controle diário. Comandos `importar_planilha` e `demo_triagens` |
 | `atendimentos` | `RegistroAtendimento`, `MotivoDoAtendimento` | Registro criado ao concluir o atendimento, lista (um dia por vez) e a tela de motivos do administrador. Ver 4.3 |
 | `certidoes` | `Certidao` | Solicitação de 2ª via (ficha do cartório) e acompanhamento até a entrega: lista, cria e edita. Ver 4.6 |
@@ -210,7 +210,11 @@ Pontos do modelo de dados:
 - **Fichas** (DSF, Isenção DMAE, PRÓ-PÃO): ao salvar, o CPF da ficha vincula (ou troca, ou solta) o atendido (`tela_de_ficha`); se a ficha nova, aberta de um atendimento, não tiver CPF válido, vale o atendido desse atendimento. O formulário nunca recebe `pessoa`.
 - **Importação:** CPF válido da planilha (com pontuação ou sem o zero à esquerda) vira atendido e é gravado só com números; CPF inválido fica como estava, sem vínculo.
 - **Carga dos dados existentes** (migração `pessoas/0002`, 04/12/2026): criou os atendidos dos CPFs já gravados, por unidade; CPF com vários nomes virou uma pessoa só, com o nome do registro mais recente. As **certidões e os DSF da planilha não têm CPF** e continuam fora do histórico.
-- **Ainda não existe tela do atendido** (lista e histórico): são as etapas 4 a 7 do [PLANO_ATENDIMENTO_E_HISTORICO.md](PLANO_ATENDIMENTO_E_HISTORICO.md).
+- **Lista e histórico (etapa 4, 11/12/2026):** menu *Gestão → Atendidos*, para todo usuário logado da unidade.
+  - `/atendidos/`: busca por nome ou CPF (com ou sem pontuação), 25 por página, com idas ao CRAS (triagens), atendimentos e última ida.
+  - `/atendidos/<pk>/`: totais (idas, atendimentos, DSF, certidões, DMAE, PRÓ-PÃO, Cad-único) e a linha do tempo, da mais recente para a mais antiga, com atendimentos, triagens sem registro de atendimento (orientação, quem foi embora, quem aguarda), as quatro fichas e os Cad-único marcados no atendimento. Cada linha tem *Abrir* (a ficha, se ainda editável, ou a lista do dia/da ficha).
+  - Montado em `pessoas/historico.py`: **tela nova de registro deve acrescentar o seu tipo ali** (visitas e entrevistas, etapas 6 e 7).
+  - Só entra o que está ligado à pessoa: certidões e DSF da planilha, sem CPF, ficam de fora.
 
 ## 5. Painel e gráficos
 
@@ -335,7 +339,7 @@ Pontos do modelo de dados:
 
 ## 9. Testes
 
-`.venv/Scripts/python manage.py test` → **276 testes, 275 passando** (11/12/2026).
+`.venv/Scripts/python manage.py test` → **283 testes, 282 passando** (11/12/2026).
 
 A falha é `test_sao_duas_filas_administrativa_e_psicossocial`: o commit `c1c2cae` (24/11) tirou do Painel os cards das duas filas, e o teste ainda os procura. Falta o usuário decidir entre ajustar o teste e devolver as filas ao Painel (seção 12).
 
@@ -353,6 +357,7 @@ A falha é `test_sao_duas_filas_administrativa_e_psicossocial`: o commit `c1c2ca
 | [unidades/tests.py](unidades/tests.py) | Acesso por unidade, seletor do administrador, cadastro, contas e a migração dos dados antigos |
 | [unidades/tests_isolamento.py](unidades/tests_isolamento.py) | Duas unidades em **todas as rotas**: nada de uma aparece nem muda pela outra |
 | [pessoas/tests.py](pessoas/tests.py) | O atendido: CPF, `pessoa_do_cpf`, busca por CPF (por unidade), triagem com CPF obrigatório, completar triagem antiga, vínculo pelas fichas e pelo importador, e a migração que criou os atendidos |
+| [pessoas/tests_historico.py](pessoas/tests_historico.py) | Lista de atendidos (busca por nome e CPF) e histórico: junta as fichas e os atendimentos só da pessoa, ordem, triagem sem duplicar, totais e só leitura |
 | [cras/tests_backup.py](cras/tests_backup.py) | Cópia de segurança: copiar e conferir, rodízio, comando e aviso no Painel do administrador |
 | [usuarios/tests_login.py](usuarios/tests_login.py) | Limite de tentativas de senha: bloqueio, janela, zerar, `/admin/`, usuário inexistente e `liberar_login` |
 
@@ -416,13 +421,14 @@ Toda mudança de regra deve vir com teste.
 | 10/12/2026 | Na página do atendimento, divisória separa os formulários dos motivos e os itens usam alturas e espaçamentos alinhados; a explicação sob o título dos formulários foi retirada. Feito no localhost. |
 | 10/12/2026 | CPF válido passou a ser obrigatório na triagem, sem exceção; foi retirado o preenchimento de CPF da tela de atendimento. Triagens antigas sem CPF precisam ser completadas pela fila antes de atender. Motivos e formulários usam proporção 40/40/20 em telas largas. Feito no localhost. |
 | 11/12/2026 | O usuário pediu para **ligar ao atendido tudo o que for possível**, para o histórico mostrar tudo dele. Feito: `Certidao.pessoa` (vinda do atendimento de origem) e as fichas sem CPF válido usam o atendido do atendimento. Não feito, por escolha do agente: ligar certidões e DSF antigos da planilha por nome (sem CPF, risco de juntar pessoas diferentes; só com conferência do usuário) e gravar o conteúdo do Cad-único (hoje só a indicação em `formularios_preenchidos`; aguarda decisão). |
+| 11/12/2026 | O usuário mandou fazer a **etapa 4**: lista de atendidos e histórico de cada um (`/atendidos/`, menu Gestão). Escolhas do agente: aparecem triagens sem registro de atendimento (orientação, quem foi embora) e os Cad-único marcados; todo usuário da unidade vê (decisão 6 de 04/12); ligar certidões e DSF antigos por nome continua dependendo do usuário. |
 
 ## 12. Pendências (próximos passos)
 
 **Formulário de consulta do CadÚnico:** os botões de cadastro novo e atualização abrem a ficha em modais separados para imprimir ou salvar em PDF. O campo 3 só aparece com Visita domiciliar marcada; o campo 4 e as consultas extras saem em branco. A ficha não é salva no banco; Concluir preenchimento registra a indicação na página, e a tela pede confirmação antes de concluir o atendimento se houve edição. Ainda não publicado na VPS.
 
 0. **Cópia de segurança fora da VPS** (Cloudflare R2 com cifragem `age`): aguarda o usuário criar a conta, o bucket e o token, e gerar a chave pública (ver a conversa de 02/12/2026). A cópia diária local e o limite de tentativas de senha já estão no ar (7.1 e 7.2).
-0.1. **Plano do atendimento em tela própria, histórico do atendido e visitas:** [PLANO_ATENDIMENTO_E_HISTORICO.md](PLANO_ATENDIMENTO_E_HISTORICO.md). Etapas 1, 2 e 3 feitas e publicadas; etapa 5 (atalhos dos formulários) feita no localhost. Faltam: 4 (histórico do atendido), 6 (Visita Domiciliar) e 7 (Entrevista Domiciliar).
+0.1. **Plano do atendimento em tela própria, histórico do atendido e visitas:** [PLANO_ATENDIMENTO_E_HISTORICO.md](PLANO_ATENDIMENTO_E_HISTORICO.md). Etapas 1 a 5 feitas (a 4, histórico do atendido, em 11/12/2026). Faltam: 6 (Visita Domiciliar) e 7 (Entrevista Domiciliar), que devem entrar no `pessoas/historico.py`.
 1. **Permissões por cargo:** aguarda a resposta do usuário. Hoje, a sugestão do agente é:
    - Psicólogo(a) e Assistente Social continuam atendendo a fila administrativa.
    - O Administrativo continua vendo os nomes da fila psicossocial.
