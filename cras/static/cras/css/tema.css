@@ -859,6 +859,8 @@ h1, h2, h3, h4, h5, h6 { font-weight: 600; }
 @media (max-width: 575px) { .ficha .form-row.duas { grid-template-columns: minmax(0, 1fr); } }
 .tabela td.col-pessoa { min-width: 12rem; }
 .atendido-detalhe { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 2px; font-size: .78rem; color: var(--muted); }
+.btn-perigo { background: var(--danger); border-color: var(--danger); color: #fff; }
+.btn-perigo:hover { filter: brightness(.92); }
 .texto-observacao { margin: 0 0 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* Unidade na barra superior: texto para o servidor, seletor para o administrador do sistema. */

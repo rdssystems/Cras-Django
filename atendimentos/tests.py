@@ -243,9 +243,14 @@ class ExcluirAtendimentoTests(TestCase):
 
     def test_administrador_ve_o_botao_e_servidor_nao(self):
         self.entrar_como_admin_na(self.alfa)
-        self.assertContains(self.client.get(reverse('atendimentos:lista')), self.url)
+        resp = self.client.get(reverse('atendimentos:lista'))
+        self.assertContains(resp, self.url)
+        self.assertContains(resp, 'id="modal-excluir"')  # confirmação em janela, não o confirm() do navegador
+        self.assertNotContains(resp, 'confirm(')
         self.client.force_login(self.coord)
-        self.assertNotContains(self.client.get(reverse('atendimentos:lista')), self.url)
+        resp = self.client.get(reverse('atendimentos:lista'))
+        self.assertNotContains(resp, self.url)
+        self.assertNotContains(resp, 'modal-excluir')
 
     def test_administrador_exclui_e_volta_para_a_mesma_lista(self):
         self.entrar_como_admin_na(self.alfa)
@@ -254,6 +259,7 @@ class ExcluirAtendimentoTests(TestCase):
         self.assertRedirects(resp, volta)
         self.assertContains(resp, 'Atendimento de Ana Exemplo')
         self.assertContains(resp, 'excluído.')
+        self.assertContains(resp, 'toast-app toast-sucesso')  # aviso temporário, não a faixa fixa
         self.assertFalse(RegistroAtendimento.objects.filter(pk=self.registro.pk).exists())
 
     def test_excluir_nao_mexe_na_triagem_da_pessoa(self):

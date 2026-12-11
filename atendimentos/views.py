@@ -55,7 +55,7 @@ def excluir(request, pk):
         request.user.pk, [registro], DELETION, change_message=f'Atendimento excluído em {request.unidade}.',
     )
     registro.delete()
-    messages.success(request, f'Atendimento de {descricao} excluído.')
+    messages.success(request, f'Atendimento de {descricao} excluído.', extra_tags='toast')
     volta = request.POST.get('volta', '')
     if volta and url_has_allowed_host_and_scheme(volta, allowed_hosts={request.get_host()}):
         return redirect(volta)

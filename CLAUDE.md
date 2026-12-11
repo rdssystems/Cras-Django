@@ -66,7 +66,7 @@ Outras formas de rodar:
 | `unidades` | `Unidade` | Unidades de CRAS, unidade atual de cada pedido (middleware), cadastro e testes de separação. Ver 4.0 |
 | `pessoas` | `Pessoa` | O atendido, reconhecido pelo CPF dentro da unidade, a busca do nome pelo CPF e a lista e o histórico dos atendidos (`historico.py`). Ver 4.7 |
 | `triagem` | `Atendimento` | Triagem, filas, atender e Controle diário. Comandos `importar_planilha` e `demo_triagens` |
-| `atendimentos` | `RegistroAtendimento`, `MotivoDoAtendimento` | Registro criado ao concluir o atendimento, lista (um dia por vez; colunas Data, Atendido com CPF, entrada, atendimento e tipo em letra menor embaixo do nome, Motivo, Responsável só com o primeiro nome e Obs. como ícone que abre o texto numa janela, desde 11/12/2026) e a tela de motivos do administrador. Ver 4.3 |
+| `atendimentos` | `RegistroAtendimento`, `MotivoDoAtendimento` | Registro criado ao concluir o atendimento, lista (um dia por vez; colunas Data, Atendido com CPF, entrada, atendimento e tipo em letra menor embaixo do nome, Motivo, Responsável só com o primeiro nome e Obs. como ícone que abre o texto numa janela; o *Excluir* do administrador pede confirmação numa janela e avisa com um aviso temporário (toast, `extra_tags='toast'`), desde 11/12/2026) e a tela de motivos do administrador. Ver 4.3 |
 | `certidoes` | `Certidao` | Solicitação de 2ª via (ficha do cartório) e acompanhamento até a entrega: lista, cria e edita. Ver 4.6 |
 | `dsf` | `Dsf`, `MembroFamiliar` | Menu "DSF": ficha do Diagnóstico Sócio Familiar (cria e edita). Ver 4.6 |
 | `dmae` | `IsencaoDmae`, `MembroDmae`, `EvolucaoDmae` | Menu "Isenção DMAE": Requerimento DMAE (lista, cria e edita). Ver 4.6 |

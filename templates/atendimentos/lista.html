@@ -64,14 +64,11 @@
                     </td>
                     {% if pode_ver_todas %}
                     <td class="acoes-linha">
-                        <form method="post" action="{% url 'atendimentos:excluir' r.pk %}">
-                            {% csrf_token %}
-                            <input type="hidden" name="volta" value="{{ volta }}">
-                            <button class="btn btn-secundario btn-sm texto-vermelho" type="submit"
-                                    onclick="return confirm('Excluir o atendimento de {{ r.nome|escapejs }} em {{ r.data|date:'d/m/Y' }}? Não dá para desfazer.')">
-                                <span class="material-symbols-outlined">delete</span> Excluir
-                            </button>
-                        </form>
+                        <button class="btn btn-secundario btn-sm texto-vermelho btn-excluir" type="button"
+                                data-modal-abrir="#modal-excluir" data-acao="{% url 'atendimentos:excluir' r.pk %}"
+                                data-nome="{{ r.nome }}" data-dia="{{ r.data|date:'d/m/Y' }}">
+                            <span class="material-symbols-outlined">delete</span> Excluir
+                        </button>
                     </td>
                     {% endif %}
                 </tr>
@@ -100,10 +97,47 @@
         </div>
     </div>
 </div>
+
+{% if pode_ver_todas %}
+<div class="modal" id="modal-excluir" role="dialog" aria-modal="true" aria-labelledby="modal-excluir-titulo">
+    <div class="modal-fundo" data-modal-fechar></div>
+    <div class="modal-caixa">
+        <div class="modal-topo">
+            <h4 id="modal-excluir-titulo">Excluir atendimento</h4>
+            <button type="button" class="modal-fechar" data-modal-fechar aria-label="Fechar">
+                <span class="material-symbols-outlined">close</span>
+            </button>
+        </div>
+        <form method="post" id="form-excluir">
+            {% csrf_token %}
+            <input type="hidden" name="volta" value="{{ volta }}">
+            <div class="modal-corpo">
+                <p>Excluir o atendimento de <strong id="modal-excluir-nome"></strong> em <strong id="modal-excluir-dia"></strong>?</p>
+                <p class="texto-muted">Não dá para desfazer.</p>
+            </div>
+            <div class="modal-rodape">
+                <button type="button" class="btn btn-secundario" data-modal-fechar>Cancelar</button>
+                <button type="submit" class="btn btn-primario btn-perigo">
+                    <span class="material-symbols-outlined">delete</span> Excluir
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
 {% endblock %}
 
 {% block scripts %}
 <script>
+{% if pode_ver_todas %}
+document.addEventListener('click', function (evento) {
+    var botao = evento.target.closest('.btn-excluir');
+    if (!botao) return;
+    document.getElementById('form-excluir').action = botao.dataset.acao;
+    document.getElementById('modal-excluir-nome').textContent = botao.dataset.nome;
+    document.getElementById('modal-excluir-dia').textContent = botao.dataset.dia;
+});
+{% endif %}
 document.addEventListener('click', function (evento) {
     var botao = evento.target.closest('.btn-observacao');
     if (!botao) return;
