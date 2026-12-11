@@ -203,11 +203,11 @@ Pontos do modelo de dados:
 ### 4.7 O atendido (cadastro por CPF, 04/12/2026)
 
 - **`Pessoa`** (app `pessoas`): unidade, CPF (11 números) e nome. **Um CPF por unidade** (restrição no banco; sem CPF pode repetir). Cada unidade enxerga só os seus atendidos.
-- **Vínculo:** campo opcional `pessoa` em `Atendimento`, `RegistroAtendimento`, `Dsf`, `IsencaoDmae` e `RequerimentoProPao`. Certidões ainda não têm (entram pelo atendimento de origem, etapa 5). Quem não tem CPF válido fica sem vínculo.
+- **Vínculo:** campo opcional `pessoa` em `Atendimento`, `RegistroAtendimento`, `Dsf`, `IsencaoDmae` e `RequerimentoProPao`. **Certidões** também têm `pessoa` (migração `certidoes/0008`, 11/12/2026), mas vinda do **atendimento de origem** e não do CPF da ficha (que é da pessoa registrada, outra). As anteriores sem atendimento de origem ficam sem vínculo. Quem não tem CPF válido fica sem vínculo.
 - **Regras** (`pessoas/servicos.py`): `cpf_limpo()` tira a pontuação e recupera o zero à esquerda que a planilha perdeu (só vale se fechar nos dígitos verificadores); `pessoa_do_cpf(unidade, cpf, nome)` acha ou cria a pessoa e **mantém o nome do primeiro cadastro** (cada registro guarda o nome que foi digitado nele).
 - **Triagem:** o CPF válido é **obrigatório**, sem a antiga opção *Pessoa sem CPF*. Ao registrar, o atendido é achado ou criado e vinculado. Ao digitar os 11 números, a tela completa o nome de quem já foi atendido na unidade (`GET /atendidos/buscar/?cpf=`, que devolve `{encontrado, nome}` só da unidade em uso).
 - **Atendimento:** não permite abrir, usar fichas ou concluir sem CPF válido. Triagens antigas sem CPF são completadas pela fila (`triagem:completar_cpf`), antes de avançar; uma reserva antiga é preservada, e só seu responsável ou o administrador pode completá-la. Um atendimento antigo com CPF válido ainda sem vínculo é associado automaticamente ao reservar ou concluir; o registro concluído leva a mesma pessoa.
-- **Fichas** (DSF, Isenção DMAE, PRÓ-PÃO): ao salvar, o CPF da ficha vincula (ou troca, ou solta) o atendido (`tela_de_ficha`). O formulário nunca recebe `pessoa`.
+- **Fichas** (DSF, Isenção DMAE, PRÓ-PÃO): ao salvar, o CPF da ficha vincula (ou troca, ou solta) o atendido (`tela_de_ficha`); se a ficha nova, aberta de um atendimento, não tiver CPF válido, vale o atendido desse atendimento. O formulário nunca recebe `pessoa`.
 - **Importação:** CPF válido da planilha (com pontuação ou sem o zero à esquerda) vira atendido e é gravado só com números; CPF inválido fica como estava, sem vínculo.
 - **Carga dos dados existentes** (migração `pessoas/0002`, 04/12/2026): criou os atendidos dos CPFs já gravados, por unidade; CPF com vários nomes virou uma pessoa só, com o nome do registro mais recente. As **certidões e os DSF da planilha não têm CPF** e continuam fora do histórico.
 - **Ainda não existe tela do atendido** (lista e histórico): são as etapas 4 a 7 do [PLANO_ATENDIMENTO_E_HISTORICO.md](PLANO_ATENDIMENTO_E_HISTORICO.md).
@@ -335,7 +335,7 @@ Pontos do modelo de dados:
 
 ## 9. Testes
 
-`.venv/Scripts/python manage.py test` → **274 testes, 273 passando** (10/12/2026).
+`.venv/Scripts/python manage.py test` → **276 testes, 275 passando** (11/12/2026).
 
 A falha é `test_sao_duas_filas_administrativa_e_psicossocial`: o commit `c1c2cae` (24/11) tirou do Painel os cards das duas filas, e o teste ainda os procura. Falta o usuário decidir entre ajustar o teste e devolver as filas ao Painel (seção 12).
 
@@ -415,6 +415,7 @@ Toda mudança de regra deve vir com teste.
 | 10/12/2026 | Na página do atendimento, motivos ocupam duas colunas e formulários uma terceira mais estreita em telas largas. Os botões de fichas preenchidas ficam verdes; o estado também é informado aos leitores de tela. Feito no localhost. |
 | 10/12/2026 | Na página do atendimento, divisória separa os formulários dos motivos e os itens usam alturas e espaçamentos alinhados; a explicação sob o título dos formulários foi retirada. Feito no localhost. |
 | 10/12/2026 | CPF válido passou a ser obrigatório na triagem, sem exceção; foi retirado o preenchimento de CPF da tela de atendimento. Triagens antigas sem CPF precisam ser completadas pela fila antes de atender. Motivos e formulários usam proporção 40/40/20 em telas largas. Feito no localhost. |
+| 11/12/2026 | O usuário pediu para **ligar ao atendido tudo o que for possível**, para o histórico mostrar tudo dele. Feito: `Certidao.pessoa` (vinda do atendimento de origem) e as fichas sem CPF válido usam o atendido do atendimento. Não feito, por escolha do agente: ligar certidões e DSF antigos da planilha por nome (sem CPF, risco de juntar pessoas diferentes; só com conferência do usuário) e gravar o conteúdo do Cad-único (hoje só a indicação em `formularios_preenchidos`; aguarda decisão). |
 
 ## 12. Pendências (próximos passos)
 

@@ -37,6 +37,9 @@ def tela_de_ficha(request, registro, form_class, tabelas, *, template, destino, 
                 registro.pessoa = pessoa_do_cpf(request.unidade, registro.cpf, registro.nome)
             if novo:
                 registro.atendimento_origem = getattr(request, 'atendimento_modal', None)
+                # Sem CPF válido na ficha, vale o atendido do atendimento de onde ela foi aberta.
+                if hasattr(registro, 'pessoa') and not registro.pessoa and registro.atendimento_origem:
+                    registro.pessoa = registro.atendimento_origem.pessoa
                 registro.unidade = request.unidade
                 ao_criar(registro)
             registro.save()

@@ -217,6 +217,28 @@ class AtenderTests(TestCase):
         self.assertEqual(self.client.get(url('certidoes')).status_code, 403)
         self.assertEqual(self.client.post(url('certidoes'), {}).status_code, 403)
 
+    def test_certidao_e_fichas_ficam_ligadas_ao_atendido_do_atendimento(self):
+        from pessoas.servicos import pessoa_do_cpf
+        atendido = pessoa_do_cpf(self.pessoa.unidade, '52998224725', 'Maria')
+        Atendimento.objects.filter(pk=self.pessoa.pk).update(pessoa=atendido)
+        self.reservar(self.tec)
+        url = reverse('triagem:formulario_atendimento', args=[self.pessoa.pk, 'certidoes'])
+        # O CPF da ficha é da pessoa registrada (outra): quem vale é o atendido do atendimento.
+        self.client.post(url, {'data_solicitacao': '2026-11-05', 'certidao_nascimento': 'on',
+                               'de_quem': 'Outra pessoa', 'cpf': '11144477735', 'quem_solicitou': 'Maria'})
+        self.assertEqual(Certidao.objects.get().pessoa, atendido)
+
+    def test_ficha_sem_cpf_valido_usa_o_atendido_do_atendimento(self):
+        from pessoas.servicos import pessoa_do_cpf
+        atendido = pessoa_do_cpf(self.pessoa.unidade, '52998224725', 'Maria')
+        Atendimento.objects.filter(pk=self.pessoa.pk).update(pessoa=atendido)
+        self.reservar(self.psi)
+        url = reverse('triagem:formulario_atendimento', args=[self.pessoa.pk, 'dsf'])
+        vazio = {'membros-TOTAL_FORMS': '0', 'membros-INITIAL_FORMS': '0',
+                 'membros-MIN_NUM_FORMS': '0', 'membros-MAX_NUM_FORMS': '1000'}
+        self.client.post(url, {'data': '2026-11-26', 'nome': 'Maria', 'cpf': '', 'beneficio_solicitado': 'FRALDA', **vazio})
+        self.assertEqual(Dsf.objects.get().pessoa, atendido)
+
     def test_confirmacoes_opcionais_sao_gravadas_e_validas(self):
         self.reservar(self.tec)
         self.client.post(self.concluir, {'formularios_preenchidos': ['dmae', 'cad_novo', 'dsf', 'inventado']})

@@ -154,6 +154,7 @@ erDiagram
         date data_solicitacao
         bool tipos "nascimento, casamento, óbito, averbação"
         string demais_campos "dados do registrado(a) e CadÚnico"
+        pessoa pessoa "o atendido (do atendimento de origem)"
         bool ficha_preenchida "False = veio da planilha"
         string quem_solicitou
         string de_quem

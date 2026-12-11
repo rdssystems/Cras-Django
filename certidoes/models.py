@@ -58,6 +58,10 @@ class Certidao(ModeloDaUnidade):
     observacoes = models.TextField('Observações', blank=True)
     ficha_preenchida = models.BooleanField('Ficha preenchida no sistema', default=False, editable=False)
 
+    # Quem está no balcão (o atendido), vindo do atendimento de origem. O CPF da ficha é da pessoa registrada, que é outra.
+    pessoa = models.ForeignKey(
+        'pessoas.Pessoa', verbose_name='Atendido', on_delete=models.SET_NULL, null=True, blank=True, editable=False,
+    )
     atendimento_origem = models.ForeignKey(
         'triagem.Atendimento', on_delete=models.SET_NULL, null=True, blank=True,
         editable=False, related_name='certidoes_fichas', verbose_name='Atendimento de origem',

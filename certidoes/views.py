@@ -23,6 +23,8 @@ def criar(request):
             certidao.unidade = request.unidade
             certidao.servidor = request.user
             certidao.atendimento_origem = getattr(request, 'atendimento_modal', None)
+            if certidao.atendimento_origem:
+                certidao.pessoa = certidao.atendimento_origem.pessoa
             certidao.ficha_preenchida = True
             certidao.save()
             if getattr(request, "atendimento_modal", None):
