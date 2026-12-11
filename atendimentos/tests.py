@@ -39,6 +39,27 @@ class ListaDeAtendimentosTests(TestCase):
         self.assertContains(resp, '3 registros')
         self.assertContains(resp, f'value="{self.hoje:%Y-%m-%d}"')
 
+    def test_observacao_vira_icone_e_o_responsavel_mostra_so_o_primeiro_nome(self):
+        texto = 'Texto muito longo ' * 40
+        responsavel = Usuario.objects.create_user(
+            'ana', password='x', first_name='Ana Paula', last_name='Souza', unidade=self.servidor.unidade, cargo='PSICOLOGO',
+        )
+        RegistroAtendimento.objects.create(
+            unidade=self.servidor.unidade, data=self.hoje, nome='Fulano', cpf='52998224725', observacoes=texto,
+            responsavel=responsavel,
+        )
+        RegistroAtendimento.objects.create(
+            unidade=self.servidor.unidade, data=self.hoje, nome='Beltrano', responsavel_legado='MARIA DAS DORES',
+        )
+        resp = self.abrir(self.servidor)
+        self.assertContains(resp, 'btn btn-secundario btn-sm btn-observacao', count=1)  # só quem tem observação ganha o ícone
+        self.assertContains(resp, f'data-observacoes="{texto}"')
+        self.assertNotContains(resp, f'<td>{texto}')  # o texto não ocupa mais a célula da tabela
+        self.assertContains(resp, '<td>Ana</td>')
+        self.assertNotContains(resp, 'Ana Paula Souza')
+        self.assertContains(resp, '<td>MARIA</td>')
+        self.assertContains(resp, 'CPF 52998224725')
+
     def test_escolher_outro_dia(self):
         registrar(2, self.ontem, 'Ontem')
         resp = self.abrir(self.servidor, data=f'{self.ontem:%Y-%m-%d}')

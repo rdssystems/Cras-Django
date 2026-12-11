@@ -30,39 +30,38 @@
         <table class="tabela">
             <thead>
                 <tr>
-                    <th>Data</th><th>Nome</th><th>CPF</th><th>Entrada</th><th>Atendimento</th>
-                    <th>Tipo</th><th>Motivo</th><th>Responsável</th><th>Observações</th>{% if pode_ver_todas %}<th></th>{% endif %}
+                    <th>Data</th><th>Atendido</th><th>Motivo</th><th>Responsável</th><th>Obs.</th>{% if pode_ver_todas %}<th></th>{% endif %}
                 </tr>
             </thead>
             <tbody>
                 {% for r in page %}
                 <tr>
                     <td>{{ r.data|date:'d/m/Y' }}</td>
-                    <td><strong>{{ r.nome }}</strong></td>
-                    <td>{{ r.cpf|default:'—' }}</td>
-                    <td>{{ r.hora_entrada|time:'H:i'|default:'—' }}</td>
-                    <td>{{ r.hora_atendimento|time:'H:i'|default:'—' }}</td>
                     <td>
-                        {% if r.tipo_atendimento == 'ATENDIMENTO PSICOSSOCIAL' %}
-                        <span class="badge-pill badge-azul"><span class="dot"></span>{{ r.get_tipo_atendimento_display }}</span>
-                        {% elif r.tipo_atendimento == 'ORIENTAÇÃO' %}
-                        <span class="badge-pill badge-teal"><span class="dot"></span>{{ r.get_tipo_atendimento_display }}</span>
-                        {% else %}
-                        <span class="badge-pill badge-neutro">{{ r.get_tipo_atendimento_display }}</span>
-                        {% endif %}
+                        <strong>{{ r.nome }}</strong>
+                        <div class="atendido-detalhe">
+                            <span>CPF {{ r.cpf|default:'—' }}</span>
+                            <span>Entrada {{ r.hora_entrada|time:'H:i'|default:'—' }}</span>
+                            <span>Atendimento {{ r.hora_atendimento|time:'H:i'|default:'—' }}</span>
+                            <span>{{ r.get_tipo_atendimento_display }}</span>
+                        </div>
                     </td>
                     <td>
                         <div class="lista-motivos">
                             {% for m in r.motivos %}<span class="badge-pill badge-neutro">{{ m }}</span>{% empty %}—{% endfor %}
                         </div>
                     </td>
+                    <td>{{ r.responsavel_primeiro_nome|default:'—' }}</td>
                     <td>
-                        <span class="chip" style="padding:4px 10px">
-                            <span class="material-symbols-outlined" style="font-size:16px">badge</span>
-                            {{ r.responsavel_nome|default:'—' }}
-                        </span>
+                        {% if r.observacoes or r.formularios_preenchidos %}
+                        <button type="button" class="btn btn-secundario btn-sm btn-observacao" title="Ver observações"
+                                aria-label="Ver observações de {{ r.nome }}" data-modal-abrir="#modal-observacao"
+                                data-nome="{{ r.nome }}" data-observacoes="{{ r.observacoes }}"
+                                data-formularios="{{ r.formularios_preenchidos|join:', ' }}">
+                            <span class="material-symbols-outlined">sticky_note_2</span>
+                        </button>
+                        {% else %}—{% endif %}
                     </td>
-                    <td>{{ r.observacoes|default:'—' }}{% if r.formularios_preenchidos %}<br><small>Formulários confirmados: {{ r.formularios_preenchidos|join:', ' }}</small>{% endif %}</td>
                     {% if pode_ver_todas %}
                     <td class="acoes-linha">
                         <form method="post" action="{% url 'atendimentos:excluir' r.pk %}">
@@ -77,11 +76,41 @@
                     {% endif %}
                 </tr>
                 {% empty %}
-                <tr><td colspan="10"><div class="vazio"><span class="material-symbols-outlined">search_off</span>Nenhum registro encontrado.</div></td></tr>
+                <tr><td colspan="6"><div class="vazio"><span class="material-symbols-outlined">search_off</span>Nenhum registro encontrado.</div></td></tr>
                 {% endfor %}
             </tbody>
         </table>
     </div>
 </div>
 {% include '_paginacao.html' %}
+
+<div class="modal" id="modal-observacao" role="dialog" aria-modal="true" aria-labelledby="modal-observacao-titulo">
+    <div class="modal-fundo" data-modal-fechar></div>
+    <div class="modal-caixa">
+        <div class="modal-topo">
+            <h4 id="modal-observacao-titulo">Observações</h4>
+            <button type="button" class="modal-fechar" data-modal-fechar aria-label="Fechar">
+                <span class="material-symbols-outlined">close</span>
+            </button>
+        </div>
+        <div class="modal-corpo">
+            <p class="texto-muted" id="modal-observacao-nome"></p>
+            <p class="texto-observacao" id="modal-observacao-texto"></p>
+            <p class="texto-muted" id="modal-observacao-formularios"></p>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('click', function (evento) {
+    var botao = evento.target.closest('.btn-observacao');
+    if (!botao) return;
+    var formularios = botao.dataset.formularios;
+    document.getElementById('modal-observacao-nome').textContent = botao.dataset.nome;
+    document.getElementById('modal-observacao-texto').textContent = botao.dataset.observacoes || 'Sem observações.';
+    document.getElementById('modal-observacao-formularios').textContent = formularios ? 'Formulários confirmados: ' + formularios : '';
+});
+</script>
 {% endblock %}

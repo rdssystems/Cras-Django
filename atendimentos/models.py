@@ -85,6 +85,11 @@ class RegistroAtendimento(ModeloDaUnidade):
     def responsavel_nome(self):
         return str(self.responsavel) if self.responsavel_id else self.responsavel_legado
 
+    @property
+    def responsavel_primeiro_nome(self):
+        partes = self.responsavel_nome.split()
+        return partes[0] if partes else ''
+
 
 class MotivoDoAtendimento(ModeloDaUnidade):
     """Motivo que pode ser marcado ao atender. Cada unidade tem a sua lista (tela do administrador)."""
